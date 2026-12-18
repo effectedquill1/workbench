@@ -1,0 +1,12 @@
+/* Note watch pane. Violet identifies notes; rose marks a problem. Amber stays reserved for terminal input. */
+.note-watch .choose { padding: 4px 12px; font-size: 14px; color: #d6c6f6; border: 1px solid rgba(196, 176, 238, 0.45); }
+.note-watch .choose:hover { background-color: rgba(196, 176, 238, 0.14); color: #efe6ff; }
+.note-watch .choose:focus-visible { outline: 2px solid #e8eff6; outline-offset: 2px; }
+.note-watch .placeholder { padding: 28px 26px; }
+.note-watch .placeholder image { color: #c4b0ee; }
+.note-watch .placeholder-title { font-size: 18px; font-weight: 600; color: #edf3f9; }
+.note-watch .placeholder-actions { margin-top: 6px; }
+.note-watch .banner { background-color: rgba(255, 167, 174, 0.10); border-bottom: 1px solid rgba(255, 167, 174, 0.30); padding: 12px 18px; }
+.note-watch .banner-title { color: #ffb3b9; font-weight: 600; font-size: 14px; }
+.note-watch .watch-state { font-size: 13px; font-weight: 500; }
+.note-watch textview, .note-watch textview text { background: transparent; }
