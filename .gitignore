@@ -25,3 +25,4 @@
 *.sqlite*
 *.db
 node_modules/
+.venv/

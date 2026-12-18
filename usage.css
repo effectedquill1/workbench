@@ -9,11 +9,17 @@
   background: linear-gradient(120deg, #263441eb, #131d29f7 70%);
   backdrop-filter: blur(28px);
   border: 1px solid #e6f3ff40;
-  box-shadow: inset 0 1px #ffffff0b, 0 22px 100px #040812aa;
+  box-shadow:
+    inset 0 1px #ffffff0b,
+    0 22px 100px #040812aa;
   font-variant-numeric: tabular-nums;
 }
-.usageView .dialogHead { border-bottom: 1px solid var(--usage-line) }
-.usageView #modalBody { padding: 16px 24px 20px }
+.usageView .dialogHead {
+  border-bottom: 1px solid var(--usage-line);
+}
+.usageView #modalBody {
+  padding: 16px 24px 20px;
+}
 .usageView .usage-tools {
   display: flex;
   align-items: center;
@@ -38,10 +44,12 @@
   color: var(--usage-muted);
   font-size: 14px;
 }
-.usageView .usage-pick button[aria-pressed=true] {
+.usageView .usage-pick button[aria-pressed='true'] {
   background: #bfdcff24;
   color: white;
-  box-shadow: 0 1px 2px #0004, inset 0 1px #ffffff14;
+  box-shadow:
+    0 1px 2px #0004,
+    inset 0 1px #ffffff14;
 }
 .usageView .usage-trend {
   display: grid;
@@ -52,18 +60,26 @@
   border-bottom: 1px solid var(--usage-line);
   --usage-highlight: var(--usage-copper);
 }
-.usageView .usage-trend[data-metric=tokens] { --usage-highlight: var(--usage-mint) }
-.usageView .usage-summary { color: var(--usage-muted); font-size: 15px }
+.usageView .usage-trend[data-metric='tokens'] {
+  --usage-highlight: var(--usage-mint);
+}
+.usageView .usage-summary {
+  color: var(--usage-muted);
+  font-size: 15px;
+}
 .usageView .usage-summary strong {
   display: block;
   font-weight: 600;
   font-size: clamp(28px, 4.4vw, 42px);
-  letter-spacing: -.04em;
+  letter-spacing: -0.04em;
   line-height: 1.25;
   color: #f9fbff;
   margin: 4px 0;
 }
-.usageView .usage-summary .usage-average { margin-top: 16px; color: var(--usage-highlight) }
+.usageView .usage-summary .usage-average {
+  margin-top: 16px;
+  color: var(--usage-highlight);
+}
 .usageView .usage-chart {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -74,11 +90,27 @@
   color: var(--usage-muted);
 }
 .usageView .usage-x,
-.usageView .usage-y { display: flex; justify-content: space-between }
-.usageView .usage-x { grid-column: 2 }
-.usageView .usage-y { flex-direction: column; text-align: right; margin-block: -8px }
-.usageView .usage-plot { position: relative; color: var(--usage-highlight) }
-.usageView .usage-plot svg { width: 100%; height: 100%; overflow: visible }
+.usageView .usage-y {
+  display: flex;
+  justify-content: space-between;
+}
+.usageView .usage-x {
+  grid-column: 2;
+}
+.usageView .usage-y {
+  flex-direction: column;
+  text-align: right;
+  margin-block: -8px;
+}
+.usageView .usage-plot {
+  position: relative;
+  color: var(--usage-highlight);
+}
+.usageView .usage-plot svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
 .usageView .usage-plot input {
   position: absolute;
   inset: 0;
@@ -120,7 +152,10 @@
   border-radius: 8px;
   white-space: nowrap;
 }
-.usageView .usage-hint b { display: block; color: var(--usage-highlight) }
+.usageView .usage-hint b {
+  display: block;
+  color: var(--usage-highlight);
+}
 .usageView .usage-groups {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -128,13 +163,38 @@
   padding-block: 20px 14px;
   align-items: start;
 }
-.usageView table { border-collapse: collapse; font-size: 14px; width: 100% }
-.usageView caption { text-align: left; font-size: 17px; font-weight: 500; margin-bottom: 7px }
-.usageView th, .usageView td { font-weight: 400; text-align: right; padding: 9px 0 9px 10px }
-.usageView td { font: 13px var(--mono); color: #deebf7 }
-.usageView th:first-child { text-align: left; padding-left: 0 }
-.usageView thead th { color: var(--usage-muted); font-size: 13px }
-.usageView tbody tr { border-top: 1px solid var(--usage-line) }
+.usageView table {
+  border-collapse: collapse;
+  font-size: 14px;
+  width: 100%;
+}
+.usageView caption {
+  text-align: left;
+  font-size: 17px;
+  font-weight: 500;
+  margin-bottom: 7px;
+}
+.usageView th,
+.usageView td {
+  font-weight: 400;
+  text-align: right;
+  padding: 9px 0 9px 10px;
+}
+.usageView td {
+  font: 13px var(--mono);
+  color: #deebf7;
+}
+.usageView th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.usageView thead th {
+  color: var(--usage-muted);
+  font-size: 13px;
+}
+.usageView tbody tr {
+  border-top: 1px solid var(--usage-line);
+}
 .usageView .usage-share {
   display: block;
   height: 3px;
@@ -143,8 +203,14 @@
   border-radius: 3px;
   overflow: hidden;
 }
-.usageView .usage-share span { display: block; height: 100%; background: var(--usage-copper) }
-.usageView [data-metric=tokens] + .usage-groups .usage-share span { background: var(--usage-mint) }
+.usageView .usage-share span {
+  display: block;
+  height: 100%;
+  background: var(--usage-copper);
+}
+.usageView [data-metric='tokens'] + .usage-groups .usage-share span {
+  background: var(--usage-mint);
+}
 .usageView .usage-disclaimer {
   padding-top: 13px;
   border-top: 1px solid var(--usage-line);
@@ -152,16 +218,42 @@
   font-size: 13px;
 }
 @media (max-width: 800px) {
-  .usageView .usage-groups { grid-template-columns: 1fr; gap: 20px }
-  .usageView #modalBody { padding: 14px 16px 18px }
+  .usageView .usage-groups {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .usageView #modalBody {
+    padding: 14px 16px 18px;
+  }
 }
 @media (max-width: 670px) {
-  .usageView .usage-trend { grid-template-columns: 1fr; padding-top: 15px; gap: 24px }
-  .usageView .usage-summary { font-size: 14px }
-  .usageView .usage-summary .usage-average { margin-top: 4px }
-  .usageView .usage-dates { width: 100% }
-  .usageView .usage-tools { justify-content: space-between; gap: 8px }
-  .usageView .usage-pick button { padding: 6px 10px; min-height: 40px }
-  .usageView .usage-chart { font-size: 11px; grid-template-rows: 126px auto }
-  .usageView td { font-size: 12px }
+  .usageView .usage-trend {
+    grid-template-columns: 1fr;
+    padding-top: 15px;
+    gap: 24px;
+  }
+  .usageView .usage-summary {
+    font-size: 14px;
+  }
+  .usageView .usage-summary .usage-average {
+    margin-top: 4px;
+  }
+  .usageView .usage-dates {
+    width: 100%;
+  }
+  .usageView .usage-tools {
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .usageView .usage-pick button {
+    padding: 6px 10px;
+    min-height: 40px;
+  }
+  .usageView .usage-chart {
+    font-size: 11px;
+    grid-template-rows: 126px auto;
+  }
+  .usageView td {
+    font-size: 12px;
+  }
 }

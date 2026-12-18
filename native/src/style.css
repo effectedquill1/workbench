@@ -11,8 +11,8 @@ window.workbench {
     radial-gradient(ellipse 70% 55% at 72% 8%, rgba(130, 97, 138, 0.22), rgba(130, 97, 138, 0) 70%),
     radial-gradient(ellipse 60% 45% at 20% 100%, rgba(236, 157, 150, 0.10), rgba(236, 157, 150, 0) 70%),
     linear-gradient(180deg, #141624 0%, #1c1a2c 45%, #2a2135 100%);
-  background-size: 100% 100%, 100% auto, 100% 100%, 100% 100%;
-  background-position: center, center top, center, center;
+  background-size: 100% 100%, cover, 100% 100%, 100% 100%, 100% 100%;
+  background-position: center, center, center, center, center;
   background-repeat: no-repeat;
 }
 

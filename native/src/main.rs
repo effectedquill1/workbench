@@ -380,7 +380,7 @@ impl Desk {
 
 fn build(app: &Application) {
     let css = gtk::CssProvider::new();
-    let skyline = glib::base64_encode(include_bytes!("../../sky.svg"));
+    let skyline = glib::base64_encode(include_bytes!("../../assets/harbor.svg"));
     css.load_from_string(&include_str!("style.css").replace("DUSK_BASE64", &skyline));
     gtk::style_context_add_provider_for_display(
         &gdk::Display::default().unwrap(),
@@ -389,7 +389,7 @@ fn build(app: &Application) {
     );
     let win = ApplicationWindow::builder()
         .application(app)
-        .title("Workbench · Native preview")
+        .title("Workbench 3 · Native preview")
         .default_width(1570)
         .default_height(944)
         .build();

@@ -1,53 +1,255 @@
-.graphPanel .bar{gap:7px}
-.graphPanel .bar button{font-size:13px;padding:7px 12px}
-.graphPanel .bar button[aria-pressed=true]{background:#d9ebff21;color:white}
-#projectTrail{font-size:14px;color:#e1e6f6}
-#orbit{position:relative;overflow:hidden;isolation:isolate;flex:1;min-height:350px;container-type:inline-size;background:radial-gradient(ellipse at center,#5676a522 0,transparent 66%)}
-#orbit>svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:1.3;pointer-events:none}
-.orbitHint{position:absolute;bottom:11px;left:0;right:0;text-align:center;color:#ced7e4;font-size:13px;pointer-events:none}
-.orb{position:absolute;top:0;left:0;display:flex;gap:4px;border:1px solid #ccd9ed47;border-radius:12px;box-shadow:0 4px 17px #0004;background:#192032ee;line-height:1.3;white-space:normal;padding:9px 13px;font-size:14px;font-weight:500;flex-direction:column}
-.orb.off{visibility:hidden;opacity:0;pointer-events:none}
-.orb small{font-size:12px;display:flex;align-items:center;gap:5px;font-weight:400;color:#c7d3e6}
-.orbitCenter{border-radius:50%;width:106px;height:106px;padding:0;gap:8px;box-shadow:0 0 0 6px #ffffff0a,0 0 0 7px #7ed5f951,0 0 50px #9ae4fe38,inset 0 0 27px #bbcfff21;background:#142031;border-color:#b6d7f596}
-.orbitCenter svg{color:#bde9ff}
-.orbitProject{border-color:var(--project);color:var(--project);font-size:15px;gap:10px;flex-direction:row;text-align:left;padding:12px 15px;background:#182235}
-.orbitProject small{margin-top:4px}
-.orbitSession{min-width:120px}
-.orbitSession[data-status="Needs you"]{background:#32232fef;border-color:#ff9fa6aa}
-.agentLine{display:flex;align-items:center;gap:7px}
-.orbitNote{flex-direction:row;color:#e0ccff;font:13px var(--mono);gap:6px}
-.orbitIssue{width:min(26cqw,210px);min-height:73px;background:#171f30f2}
-.orbitIssue b{font-size:14px}
-.orb.traced,.orb:focus-visible{background:#31415a;border-color:white;z-index:2}
-@media (hover:hover) and (pointer:fine){.orb:hover{background:#35445b;color:white;z-index:3;border-color:#fff}}
-.machines{display:flex;gap:9px;margin-left:auto}
-.machine{border:1px solid #f0f3ff38;border-radius:9px;padding:7px 14px;display:grid;grid-template-columns:auto auto;align-items:center;gap:0 10px;text-shadow:0 1px 5px #041126;background:#16213390;font-size:14px}
-.machine i,.machine svg{grid-row:span 2}
-.machine small{font-size:12px;color:#d1dae5}
-@container(max-width:785px){
- .orb{padding:7px 9px;gap:3px;font-size:13px}
- .orbitCenter{width:82px;height:82px;font-size:12px}
- .orbitSession{min-width:100px}
- .orb small{font-size:11px}
- .orbitIssue b{font-size:13px}
+.graphPanel .bar {
+  gap: 7px;
 }
-@container(max-width:535px){
- .orb{font-size:12px}
- .orbitProject{padding:9px}
- .orbitCenter{width:74px;height:74px;font-size:11px}
- .orbitIssue{width:30cqw;padding:5px;min-height:91px}
- .orbitIssue small{display:block}
- .orbitIssue small svg{display:none}
- .orbitIssue b{font-size:12px;overflow-wrap:anywhere}
- .orbitNote{font-size:11px;padding:8px}
- .tree .orbitSession{min-width:0;max-width:31cqw}
- .tree .agentLine svg{display:none}
- .orbitHint{font-size:12px}
+.graphPanel .bar button {
+  font-size: 13px;
+  padding: 7px 12px;
 }
-@media(max-width:940px){
- #orbit{min-height:520px}
- .machines,#projectTrail{display:none}
- .graphPanel .bar{gap:4px}
- .graphPanel .bar button{padding:6px 9px}
+.graphPanel .bar button[aria-pressed='true'] {
+  background: #d9ebff21;
+  color: white;
 }
-@media(max-width:540px){.graphPanel .bar strong,.graphPanel .bar>svg{display:none}.graphPanel .bar button{min-height:41px}}
+#projectTrail {
+  font-size: 14px;
+  color: #e1e6f6;
+}
+#orbit {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  flex: 1;
+  min-height: 350px;
+  container-type: inline-size;
+  background: radial-gradient(ellipse at center, #5676a522 0, transparent 66%);
+}
+#orbit > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 1.3;
+  pointer-events: none;
+}
+.orbitHint {
+  position: absolute;
+  bottom: 11px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: #ced7e4;
+  font-size: 13px;
+  pointer-events: none;
+}
+.orb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 4px;
+  border: 1px solid #ccd9ed47;
+  border-radius: 12px;
+  box-shadow: 0 4px 17px #0004;
+  background: #192032ee;
+  line-height: 1.3;
+  white-space: normal;
+  padding: 9px 13px;
+  font-size: 14px;
+  font-weight: 500;
+  flex-direction: column;
+}
+.orb.off {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.orb small {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 400;
+  color: #c7d3e6;
+}
+.orbitCenter {
+  border-radius: 50%;
+  width: 106px;
+  height: 106px;
+  padding: 0;
+  gap: 8px;
+  box-shadow:
+    0 0 0 6px #ffffff0a,
+    0 0 0 7px #7ed5f951,
+    0 0 50px #9ae4fe38,
+    inset 0 0 27px #bbcfff21;
+  background: #142031;
+  border-color: #b6d7f596;
+}
+.orbitCenter svg {
+  color: #bde9ff;
+}
+.orbitProject {
+  border-color: var(--project);
+  color: var(--project);
+  font-size: 15px;
+  gap: 10px;
+  flex-direction: row;
+  text-align: left;
+  padding: 12px 15px;
+  background: #182235;
+}
+.orbitProject small {
+  margin-top: 4px;
+}
+.orbitSession {
+  min-width: 120px;
+}
+.orbitSession[data-status='Needs you'] {
+  background: #32232fef;
+  border-color: #ff9fa6aa;
+}
+.agentLine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.orbitNote {
+  flex-direction: row;
+  color: #e0ccff;
+  font: 13px var(--mono);
+  gap: 6px;
+}
+.orbitIssue {
+  width: min(26cqw, 210px);
+  min-height: 73px;
+  background: #171f30f2;
+}
+.orbitIssue b {
+  font-size: 14px;
+}
+.orb.traced,
+.orb:focus-visible {
+  background: #31415a;
+  border-color: white;
+  z-index: 2;
+}
+@media (hover: hover) and (pointer: fine) {
+  .orb:hover {
+    background: #35445b;
+    color: white;
+    z-index: 3;
+    border-color: #fff;
+  }
+}
+.machines {
+  display: flex;
+  gap: 9px;
+  margin-left: auto;
+}
+.machine {
+  border: 1px solid #f0f3ff38;
+  border-radius: 9px;
+  padding: 7px 14px;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 0 10px;
+  text-shadow: 0 1px 5px #041126;
+  background: #16213390;
+  font-size: 14px;
+}
+.machine i,
+.machine svg {
+  grid-row: span 2;
+}
+.machine small {
+  font-size: 12px;
+  color: #d1dae5;
+}
+@container (max-width:785px) {
+  .orb {
+    padding: 7px 9px;
+    gap: 3px;
+    font-size: 13px;
+  }
+  .orbitCenter {
+    width: 82px;
+    height: 82px;
+    font-size: 12px;
+  }
+  .orbitSession {
+    min-width: 100px;
+  }
+  .orb small {
+    font-size: 11px;
+  }
+  .orbitIssue b {
+    font-size: 13px;
+  }
+}
+@container (max-width:535px) {
+  .orb {
+    font-size: 12px;
+  }
+  .orbitProject {
+    padding: 9px;
+  }
+  .orbitCenter {
+    width: 74px;
+    height: 74px;
+    font-size: 11px;
+  }
+  .orbitIssue {
+    width: 30cqw;
+    padding: 5px;
+    min-height: 91px;
+  }
+  .orbitIssue small {
+    display: block;
+  }
+  .orbitIssue small svg {
+    display: none;
+  }
+  .orbitIssue b {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .orbitNote {
+    font-size: 11px;
+    padding: 8px;
+  }
+  .tree .orbitSession {
+    min-width: 0;
+    max-width: 31cqw;
+  }
+  .tree .agentLine svg {
+    display: none;
+  }
+  .orbitHint {
+    font-size: 12px;
+  }
+}
+@media (max-width: 940px) {
+  #orbit {
+    min-height: 520px;
+  }
+  .machines,
+  #projectTrail {
+    display: none;
+  }
+  .graphPanel .bar {
+    gap: 4px;
+  }
+  .graphPanel .bar button {
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 540px) {
+  .graphPanel .bar strong,
+  .graphPanel .bar > svg {
+    display: none;
+  }
+  .graphPanel .bar button {
+    min-height: 41px;
+  }
+}

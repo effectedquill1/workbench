@@ -5,51 +5,61 @@
   // reconciles to the same totals. No provider account or network is involved.
   const agents = ['Claude Code', 'Codex'];
   const projects = ['Campus Portal', 'Inventory', 'Service Desk'];
-  const volume = [32, 62, 9, 2, 15, 51, 34, 8, 8, 21, 7, 33, 36, 17, 91,
-    43, 12, 21, 38, 10, 8, 18, 36, 60, 19, 5, 22, 41, 86, 35];
+  const volume = [
+    32, 62, 9, 2, 15, 51, 34, 8, 8, 21, 7, 33, 36, 17, 91, 43, 12, 21, 38, 10, 8, 18, 36, 60, 19, 5, 22,
+    41, 86, 35,
+  ];
   const sample = volume.flatMap((weight, i) =>
-    agents.flatMap((agent, a) => projects.map((project, p) => {
-      const tokens = weight * (4 - p) * (80 + (i * 79 + a * 41 + p * 127) % 220);
-      const cents = Math.round(tokens * (a ? 0.00041 : 0.00059));
-      return { day: i + 1, agent, project, tokens, cents };
-    }))
+    agents.flatMap((agent, a) =>
+      projects.map((project, p) => {
+        const tokens = weight * (4 - p) * (80 + ((i * 79 + a * 41 + p * 127) % 220));
+        const cents = Math.round(tokens * (a ? 0.00041 : 0.00059));
+        return { day: i + 1, agent, project, tokens, cents };
+      }),
+    ),
   );
   const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
-  const money = cents => '$' + (cents / 100).toFixed(2);
-  const count = tokens => tokens.toLocaleString('en-US');
+  const money = (cents) => '$' + (cents / 100).toFixed(2);
+  const count = (tokens) => tokens.toLocaleString('en-US');
 
   function breakdown(rows, key, labels, metric) {
     const total = sum(rows, metric);
-    const groups = labels.map(name => {
-      const subset = rows.filter(row => row[key] === name);
-      return { name, tokens: sum(subset, 'tokens'), cents: sum(subset, 'cents') };
-    }).sort((a, b) => b[metric] - a[metric]);
+    const groups = labels
+      .map((name) => {
+        const subset = rows.filter((row) => row[key] === name);
+        return { name, tokens: sum(subset, 'tokens'), cents: sum(subset, 'cents') };
+      })
+      .sort((a, b) => b[metric] - a[metric]);
     return `<table>
       <caption>By ${key}</caption>
       <thead><tr><th scope="col">${key === 'agent' ? 'Agent' : 'Project'}</th>
       <th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead>
-      <tbody>${groups.map(row => `<tr>
+      <tbody>${groups
+        .map(
+          (row) => `<tr>
         <th scope="row">${row.name}
-          <span class="usage-share" aria-hidden="true"><span style="width:${100 * row[metric] / total}%"></span></span>
+          <span class="usage-share" aria-hidden="true"><span style="width:${(100 * row[metric]) / total}%"></span></span>
         </th><td>${count(row.tokens)}</td><td>${money(row.cents)}</td>
-      </tr>`).join('')}</tbody>
+      </tr>`,
+        )
+        .join('')}</tbody>
     </table>`;
   }
 
   function plot(target, daily, metric) {
     const isCost = metric === 'cents';
-    const values = daily.map(point => point[metric]);
+    const values = daily.map((point) => point[metric]);
     const unit = isCost ? 25 : 50000;
     const ceiling = Math.ceil(Math.max(...values) / (3 * unit)) * 3 * unit;
     const last = daily.length - 1;
-    const x = i => 100 * i / last;
-    const y = i => 100 * (1 - values[i] / ceiling);
+    const x = (i) => (100 * i) / last;
+    const y = (i) => 100 * (1 - values[i] / ceiling);
     const path = daily.map((_, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(i)).join(' ');
-    const tick = n => isCost ? money(n) : n ? n / 1000 + 'k' : '0';
+    const tick = (n) => (isCost ? money(n) : n ? n / 1000 + 'k' : '0');
 
     target.innerHTML = `
       <div class="usage-y" aria-hidden="true">
-        ${[3, 2, 1, 0].map(i => '<span>' + tick(i * ceiling / 3) + '</span>').join('')}
+        ${[3, 2, 1, 0].map((i) => '<span>' + tick((i * ceiling) / 3) + '</span>').join('')}
       </div>
       <div class="usage-plot">
         <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -68,8 +78,9 @@
         <input type="range" min="0" max="${last}" value="${last}" step="1"
           aria-label="Daily ${isCost ? 'cost' : 'tokens'}. Use arrow keys to inspect each day.">
       </div>
-      <div class="usage-x" aria-hidden="true">${[0, 1, 2, 3].map(i =>
-        '<span>Nov ' + daily[Math.round(last * i / 3)].day + '</span>').join('')}</div>`;
+      <div class="usage-x" aria-hidden="true">${[0, 1, 2, 3]
+        .map((i) => '<span>Nov ' + daily[Math.round((last * i) / 3)].day + '</span>')
+        .join('')}</div>`;
 
     const slider = target.querySelector('input');
     const cursor = target.querySelector('.usage-cursor');
@@ -88,14 +99,16 @@
       hint.innerHTML = `<b>Nov ${day.day} · ${money(day.cents)}</b>${count(day.tokens)} tokens`;
     }
     select(last, false);
-    slider.onpointermove = event => {
+    slider.onpointermove = (event) => {
       if (event.pointerType !== 'mouse') return;
       const box = slider.getBoundingClientRect();
       const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
       select(Math.round(fraction * last));
     };
     slider.oninput = slider.onfocus = slider.onclick = () => select(+slider.value);
-    slider.onblur = () => { cursor.hidden = hint.hidden = true; };
+    slider.onblur = () => {
+      cursor.hidden = hint.hidden = true;
+    };
     slider.onpointerleave = () => {
       if (!slider.matches(':focus-visible')) cursor.hidden = hint.hidden = true;
     };
@@ -123,21 +136,24 @@
       <div class="usage-groups"></div>
       <div class="usage-disclaimer">Fictional usage and costs for this preview. No account is connected.</div>`;
 
-    const find = selector => container.querySelector(selector);
+    const find = (selector) => container.querySelector(selector);
     const buttons = [...container.querySelectorAll('.usage-pick button')];
     function render() {
       const start = 31 - days;
-      const rows = sample.filter(row => row.day >= start);
+      const rows = sample.filter((row) => row.day >= start);
       const daily = Array.from({ length: days }, (_, i) => {
         const day = start + i;
-        const subset = rows.filter(row => row.day === day);
+        const subset = rows.filter((row) => row.day === day);
         return { day, tokens: sum(subset, 'tokens'), cents: sum(subset, 'cents') };
       });
       const cost = sum(rows, 'cents');
       const tokens = sum(rows, 'tokens');
       const isCost = metric === 'cents';
       for (const button of buttons) {
-        button.setAttribute('aria-pressed', button.dataset.metric === metric || +button.dataset.days === days);
+        button.setAttribute(
+          'aria-pressed',
+          button.dataset.metric === metric || +button.dataset.days === days,
+        );
       }
       find('.usage-dates').textContent = 'Sample data · Nov ' + start + '–30';
       const trend = find('.usage-trend');
@@ -148,8 +164,8 @@
         <div>${isCost ? count(tokens) + ' tokens' : money(cost) + ' total cost'}</div>
         <div class="usage-average">${isCost ? money(cost / days) : count(Math.round(tokens / days)) + ' tokens'} per day</div>`;
       plot(find('.usage-chart'), daily, metric);
-      find('.usage-groups').innerHTML = breakdown(rows, 'agent', agents, metric)
-        + breakdown(rows, 'project', projects, metric);
+      find('.usage-groups').innerHTML =
+        breakdown(rows, 'agent', agents, metric) + breakdown(rows, 'project', projects, metric);
     }
     for (const button of buttons) {
       button.onclick = () => {

@@ -23,4 +23,3 @@ doc = re.sub(r'<script defer src="[\w.-]+"></script>\s*', "", doc)
 doc = doc.replace("</head>", f"<style>{styles}</style>\n<!-- IBM Plex Sans\n{license_text}-->\n</head>")
 doc = doc.replace("</body>", f"<script>{scripts}</script></body>")
 (root / "Workbench.html").write_text(doc)
-

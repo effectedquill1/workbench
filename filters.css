@@ -34,8 +34,12 @@
   top: 50%;
   transform: translateY(-50%);
 }
-.issue-filter-field svg:first-child { left: 10px; }
-.issue-filter-field svg:last-child { right: 9px; }
+.issue-filter-field svg:first-child {
+  left: 10px;
+}
+.issue-filter-field svg:last-child {
+  right: 9px;
+}
 .issue-filter select {
   display: block;
   width: 100%;
@@ -59,26 +63,50 @@
   width: 35px;
   height: 35px;
 }
-.issue-filter.is-filtered { color: var(--mint); }
+.issue-filter.is-filtered {
+  color: var(--mint);
+}
 .issue-filter.is-filtered select {
   background: #8fe6ce12;
   border-color: #8fe6ce55;
 }
 @media (hover: hover) and (pointer: fine) {
   .issue-filter select:hover,
-  .issue-filter button:hover { background-color: #ffffff14; }
+  .issue-filter button:hover {
+    background-color: #ffffff14;
+  }
 }
 @media (min-width: 941px) and (max-width: 1330px) {
-  #rail .issue-filter select { padding-inline: 28px 23px; font-size: 13px; }
-  #rail .issue-filter-field svg:first-child { left: 7px; }
-  #rail .issue-filter-field svg:last-child { right: 6px; }
+  #rail .issue-filter select {
+    padding-inline: 28px 23px;
+    font-size: 13px;
+  }
+  #rail .issue-filter-field svg:first-child {
+    left: 7px;
+  }
+  #rail .issue-filter-field svg:last-child {
+    right: 6px;
+  }
 }
 @media (max-width: 940px) {
-  #rail .issue-filter { margin-top: 0; }
-  .issue-filter button { height: 44px; width: 44px; }
-  .issue-filter select { min-height: 44px; font-size: 16px; }
+  #rail .issue-filter {
+    margin-top: 0;
+  }
+  .issue-filter button {
+    height: 44px;
+    width: 44px;
+  }
+  .issue-filter select {
+    min-height: 44px;
+    font-size: 16px;
+  }
 }
 @media (forced-colors: active) {
-  .issue-filter select { appearance: auto; padding-inline: 8px; }
-  .issue-filter-field svg { display: none; }
+  .issue-filter select {
+    appearance: auto;
+    padding-inline: 8px;
+  }
+  .issue-filter-field svg {
+    display: none;
+  }
 }

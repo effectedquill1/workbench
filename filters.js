@@ -8,14 +8,14 @@
     1861: { status: 'New' },
     2104: { status: 'In progress', mine: true, overdue: true },
     2110: { status: 'New', mine: true },
-    902:  { status: 'Closed' }
+    902: { status: 'Closed' },
   };
   const options = {
-    all:     ['All issues', () => true],
-    mine:    ['Assigned to me', item => item.mine],
-    open:    ['Open', item => item.status !== 'Closed'],
-    closed:  ['Closed', item => item.status === 'Closed'],
-    overdue: ['Overdue', item => item.status !== 'Closed' && item.overdue]
+    all: ['All issues', () => true],
+    mine: ['Assigned to me', (item) => item.mine],
+    open: ['Open', (item) => item.status !== 'Closed'],
+    closed: ['Closed', (item) => item.status === 'Closed'],
+    overdue: ['Overdue', (item) => item.status !== 'Closed' && item.overdue],
   };
 
   // Browsing a subset of a project must never change the import scope.
@@ -89,10 +89,11 @@
   window.clearIssueFilter = rail.clear;
   window.issueSyncFilter = sync.mount;
   window.syncMatches = sync.matches;
-  window.redmineStatus = issue => fields[issue.id]?.status ?? 'Unknown';
-  window.redmineDetails = issue => {
+  window.redmineStatus = (issue) => fields[issue.id]?.status ?? 'Unknown';
+  window.redmineDetails = (issue) => {
     const item = fields[issue.id];
-    return [window.redmineStatus(issue), item?.mine && 'Assigned to me',
-      item?.overdue && 'Overdue'].filter(Boolean).join(' · ');
+    return [window.redmineStatus(issue), item?.mine && 'Assigned to me', item?.overdue && 'Overdue']
+      .filter(Boolean)
+      .join(' · ');
   };
 })();
