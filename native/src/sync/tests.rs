@@ -156,6 +156,153 @@ fn invalid_or_writable_settings_are_not_replaced() {
 }
 
 #[test]
+fn saved_notes_keep_their_titles_order_and_numeric_paths() {
+    let f = Fixture::new();
+    let mut first = issue(1, "First");
+    first["project"]["name"] = json!("Old\tname");
+    let second = issue(2, "Line\nbreak\u{202e}  x");
+    apply(f.preview(NOW, false, vec![first, second]).unwrap()).unwrap();
+    let vault = f.0.join("vault");
+    let row = |title: &str, detail: &str, path: &str| {
+        (title.to_owned(), detail.to_owned(), vault.join(path))
+    };
+    let rows: Vec<_> = notes(&f.settings(), &f.storage().snapshot)
+        .unwrap()
+        .into_iter()
+        .map(|n| (n.title, n.detail, n.path))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            row(
+                "Redmine index",
+                "All projects   ·   2027-01-15T08:00:00Z",
+                INDEX
+            ),
+            row(
+                "#2   Line break\u{202e}  x",
+                "Sample   ·   Open",
+                "Generated/Redmine/7/2.md"
+            ),
+            row(
+                "#1   First",
+                "Old name   ·   Open",
+                "Generated/Redmine/7/1.md"
+            ),
+        ]
+    );
+    let mut other = f.settings();
+    other.url = "https://other.invalid".into();
+    assert_eq!(notes(&other, &f.storage().snapshot).err(), Some(EMPTY));
+    assert_eq!(
+        notes(&f.settings(), &f.0.join("none.json")).err(),
+        Some(EMPTY)
+    );
+}
+
+/// Projects 7 and 8 are selected; project 8 has no issues. No key file or note exists.
+fn catalog(f: &Fixture, edit: fn(&mut Value)) -> Result<GraphCatalog> {
+    let mut data = json!({
+        "url":"https://example.invalid","selected":[7,8],"checked":NOW,"key_file":"/missing",
+        "projects":[{"id":8,"name":"Light\u{202e}house"},{"id":7,"name":"Sample\n  East"}],
+        "issues":[issue(5, "Fix\u{200b}  login"), issue(2, "Second")],
+        "hashes":{"Generated/Redmine/9/9.md":"0"}
+    });
+    edit(&mut data);
+    fs::write(f.storage().snapshot, data.to_string()).unwrap();
+    let mut s = f.settings();
+    s.projects = vec![8, 7];
+    catalog::read(&s.checked().unwrap(), &f.storage().snapshot).map(GraphCatalog::from)
+}
+
+#[test]
+fn catalog_lists_every_selected_project_and_issue_by_number() {
+    let f = Fixture::new();
+    let c = catalog(&f, |_| ()).unwrap();
+    let vault = f.settings().vault;
+    assert_eq!(
+        c.scope,
+        digest(format!("https://example.invalid\n{vault}").as_bytes())
+    );
+    assert_eq!(c.checked, "2027-01-15T08:00:00Z");
+    let names = [(7, "Sample East".into()), (8, "Light house".into())];
+    assert_eq!(c.projects, BTreeMap::from(names));
+    let graph = |id, subject: &str| GraphIssue {
+        id,
+        project: 7,
+        subject: subject.into(),
+        status: "Open".into(),
+        path: Path::new(&vault).join(format!("Generated/Redmine/7/{id}.md")),
+    };
+    assert_eq!(c.issues, [graph(2, "Second"), graph(5, "Fix login")]);
+    let _: fn() -> Result<GraphCatalog> = crate::sync::graph_catalog;
+}
+
+#[test]
+fn catalog_rejects_duplicate_missing_or_mismatched_ids() {
+    let f = Fixture::new();
+    let broken: [fn(&mut Value); 11] = [
+        |d| {
+            d["projects"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":7,"name":"Copy"}))
+        },
+        |d| d["projects"] = json!([{"id":7,"name":"Sample"}]),
+        |d| d["projects"][0]["id"] = json!(9),
+        |d| d["projects"][1]["name"] = json!(" \u{200b}"),
+        |d| d["issues"][0]["id"] = json!(2),
+        |d| d["issues"][0]["id"] = json!(0),
+        |d| d["issues"][0]["id"] = json!("5"),
+        |d| d["issues"][0]["project"]["id"] = json!(9),
+        |d| d["issues"][0]["subject"] = json!("\n"),
+        |d| d["issues"][0]["status"] = json!({}),
+        |d| d["checked"] = json!("today"),
+    ];
+    for (n, edit) in broken.into_iter().enumerate() {
+        assert_eq!(catalog(&f, edit), Err(STATE_ERROR), "case {n}");
+    }
+    assert_eq!(catalog(&f, |d| d["selected"] = json!([7])), Err(EMPTY));
+    assert_eq!(
+        catalog(&f, |d| d["url"] = json!("https://other.invalid")),
+        Err(EMPTY)
+    );
+}
+
+#[test]
+fn catalog_scope_follows_only_the_normalized_server_and_vault() {
+    let f = Fixture::new();
+    fs::create_dir(f.0.join("other")).unwrap();
+    let scope = |url: &str, vault: PathBuf, key_file: &str| {
+        let s = Settings {
+            url: url.into(),
+            vault: vault.to_str().unwrap().into(),
+            key_file: key_file.into(),
+            projects: vec![7],
+        }
+        .checked()
+        .unwrap();
+        let data = json!({"url":s.url,"selected":[7],"checked":NOW,
+            "projects":[{"id":7,"name":"Sample"}],"issues":[]});
+        fs::write(f.storage().snapshot, data.to_string()).unwrap();
+        catalog::read(&s, &f.storage().snapshot).unwrap().scope
+    };
+    let base = scope("https://example.invalid", f.0.join("vault"), "/a");
+    assert_eq!(
+        scope("https://example.invalid/", f.0.join("vault/"), "/b"),
+        base
+    );
+    assert_ne!(
+        scope("https://other.invalid", f.0.join("vault"), "/a"),
+        base
+    );
+    assert_ne!(
+        scope("https://example.invalid", f.0.join("other"), "/a"),
+        base
+    );
+}
+
+#[test]
 fn vault_identity_ignores_a_trailing_slash() {
     let f = Fixture::new();
     let s = f.settings();

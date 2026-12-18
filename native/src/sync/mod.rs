@@ -1,9 +1,11 @@
 //! Redmine import shared by the desktop and the headless user service.
+mod catalog;
 mod client;
 mod markdown;
 mod pages;
 mod vault;
 
+pub use catalog::{GraphCatalog, GraphIssue, graph_catalog};
 use gtk::glib;
 use serde_json::{Value, json};
 use std::{
@@ -462,47 +464,29 @@ pub struct SavedNote {
     pub path: PathBuf,
 }
 
+const EMPTY: &str = "Import a project with Redmine first.";
+
 pub fn saved_notes() -> Result<Vec<SavedNote>> {
-    let s = load()?;
-    const EMPTY: &str = "Import a project with Redmine first.";
-    if s.vault.is_empty() {
-        return Err(EMPTY);
-    }
-    let s = s.checked()?;
-    let root = Path::new(&s.vault);
-    let storage = Storage::for_vault(root)?;
-    let bytes = vault::read(&storage.snapshot, LIMIT)?.ok_or(EMPTY)?;
-    let data: Value = serde_json::from_slice(&bytes).map_err(|_| STATE_ERROR)?;
-    if data["url"] != s.url || data["selected"] != json!(s.projects) {
-        return Err(EMPTY);
-    }
+    catalog::saved(notes)
+}
+
+fn notes(s: &Settings, snapshot: &Path) -> Result<Vec<SavedNote>> {
+    let saved = catalog::read(s, snapshot)?;
+    let plain = |text: &str| text.replace(char::is_control, " ");
     let mut notes = vec![SavedNote {
         title: "Redmine index".into(),
-        detail: format!(
-            "All projects   ·   {}",
-            timestamp(data["checked"].as_i64().ok_or(STATE_ERROR)?)?
-        ),
-        path: root.join(INDEX),
+        detail: format!("All projects   ·   {}", saved.checked),
+        path: saved.root.join(INDEX),
     }];
-    for issue in data["issues"].as_array().ok_or(STATE_ERROR)?.iter().rev() {
-        let id = issue["id"].as_u64().ok_or(STATE_ERROR)?;
-        let pid = issue["project"]["id"].as_u64().ok_or(STATE_ERROR)?;
-        if s.projects.binary_search(&pid).is_err() {
-            return Err(STATE_ERROR);
-        }
-        let plain = |v: &Value| {
-            v.as_str()
-                .map(|text| text.replace(char::is_control, " "))
-                .ok_or(STATE_ERROR)
-        };
+    for issue in saved.issues.into_iter().rev() {
         notes.push(SavedNote {
-            title: format!("#{id}   {}", plain(&issue["subject"])?),
+            title: format!("#{}   {}", issue.id, plain(&issue.subject)),
             detail: format!(
                 "{}   ·   {}",
-                plain(&issue["project"]["name"])?,
-                plain(&issue["status"]["name"])?
+                plain(&issue.project_name),
+                plain(&issue.status)
             ),
-            path: root.join(format!("Generated/Redmine/{pid}/{id}.md")),
+            path: issue.path,
         });
     }
     Ok(notes)
