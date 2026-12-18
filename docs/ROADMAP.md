@@ -13,11 +13,11 @@ Workbench is an experimental Linux workspace. The goal is to put a Redmine issue
 
 ## Status
 
-**Phase 2 is ready to try.** The Rust desktop includes a [read-only observer](../README.md#observe-a-local-session) for an existing Herdr session and one Markdown file. The default desktop preview and the browser still use fictional data. Phase 3 will test controlled typing in a disposable shell.
+**Phase 3 is ready to try.** The Rust desktop includes a [read-only observer](../README.md#observe-a-local-session) for an existing Herdr session and one Markdown file. The default desktop preview and the browser still use fictional data. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The next milestone is a read-only Redmine import.
 
 | Simulated in V3 | Becomes real in |
 | --- | --- |
-| Sample terminal screens and local echo after Take control | Phase 2 (observe), Phase 3 (typing) |
+| Sample terminal screens and local echo after Take control | Phase 2 (observe), Phase 3 (disposable Bash only) |
 | Editable notes held in memory | Phase 2 (read), Phase 4 (save with conflict checks) |
 | Issue list, Redmine summary and sync preview | Phase 4 |
 | Agent states including Working, Needs you and Idle | Phase 2 (Herdr status), Phase 5 (lifecycle) |
@@ -46,9 +46,9 @@ Follow one Herdr pane in VTE and watch one chosen Markdown file. Run with `--obs
 
 ### 3 · Controlled typing in a test shell
 
-Route input to one disposable shell only.
+The shell lab routes input to its own private PTY. Herdr 0.9.1 accepts input by pane ID without an atomic terminal identity check, so existing sessions stay read-only.
 
-- Turkish letters, paste, IME composition, resize, real desktop scaling, disconnect, release and reconnect behave correctly.
+- The Linux smoke test covers Turkish text, single-line paste, GTK Unicode composition, resize, focus changes, disconnect, release and reconnect. Xvfb covers 1× and 2× scaling. Physical displays and external input method engines still need hands-on testing.
 - A disconnect revokes control. Reconnecting returns to observe and never resends earlier keys.
 - Terminal contents, keys and prompts are never logged.
 

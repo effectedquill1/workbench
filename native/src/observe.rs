@@ -275,6 +275,7 @@ pub fn open(app: &Application, opts: Options) {
     head.append(&connect);
     head.append(&icon("changes-prevent"));
     head.append(&label("Read only", "sub"));
+    head.append(&crate::lab::launcher(app));
     root.append(&head);
 
     let body = row("workspace", 0);

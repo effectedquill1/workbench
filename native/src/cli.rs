@@ -6,16 +6,18 @@ const MAX_NOTE_PATH_BYTES: usize = 4096;
 
 /// Usage and option reference for the Workbench read-only observer CLI.
 pub const HELP: &str = "\
-Workbench — read-only terminal and note observer
+Workbench — terminal and note workspace
 
 Usage:
   workbench-preview
   workbench-preview --observe [--session NAME] [--pane ID] [--note PATH]
+  workbench-preview --shell-lab
   workbench-preview --help | -h
 
 Modes:
   (no arguments)      Start the offline sample preview.
   --observe           Start live read-only observation (sends no keys or resize).
+  --shell-lab         Start a disposable local Bash in Bubblewrap (use alone).
   -h, --help          Show this help text (must be used alone).
 
 Observe options (require --observe):
@@ -48,6 +50,7 @@ impl Default for Options {
 pub enum Start {
     Sample,
     Observe(Options),
+    ShellLab,
     Help,
 }
 
@@ -152,6 +155,14 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Start, &'static
         return Ok(Start::Sample);
     };
 
+    if first == "--shell-lab" {
+        return if iter.next().is_none() {
+            Ok(Start::ShellLab)
+        } else {
+            Err("--shell-lab must be used alone")
+        };
+    }
+
     if first == "--help" || first == "-h" {
         return if iter.next().is_none() {
             Ok(Start::Help)
@@ -223,6 +234,20 @@ mod tests {
 
     fn os_args(items: &[&str]) -> Vec<OsString> {
         items.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn lab_is_explicit_and_cannot_target_a_session() {
+        assert_eq!(parse(os_args(&["--shell-lab"])), Ok(Start::ShellLab));
+        for args in [
+            &["--shell-lab", "--session", "demo"][..],
+            &["--observe", "--shell-lab"][..],
+            &["--shell-lab", "--pane", "w2:pA"][..],
+            &["--shell-lab", "--note", "Example.md"][..],
+            &["--shell-lab", "--shell-lab"][..],
+        ] {
+            assert!(parse(os_args(args)).is_err());
+        }
     }
 
     #[test]

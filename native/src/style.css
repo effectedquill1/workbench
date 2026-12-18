@@ -142,3 +142,9 @@ scrolledwindow, scrolledwindow > viewport { background: transparent; }
 .inventory { min-width: 212px; }
 .inventory button.issue { padding: 12px 10px; }
 .session-name text selection { background: #425669; color: #fff; }
+
+.on-air, .preedit { color: #ffcd98; }
+.preedit { font-family: monospace; }
+.lab-scroll, .lab-scroll trough { background: #0f151d; box-shadow: none; border: none; }
+.lab-scroll slider { min-width: 5px; border-radius: 5px; background: #405064; }
+.lab-scroll slider:hover { background: #879bb1; }

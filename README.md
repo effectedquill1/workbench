@@ -4,6 +4,8 @@ A Linux desktop for following a Herdr terminal and an Obsidian Markdown note sid
 
 **Live observer** shows one real pane and one file you choose. It is read-only. Run it with [the native app](#observe-a-local-session), or click **Observe live** in the sample window.
 
+**[Shell lab](#try-the-shell-lab)** provides a disposable Bash for testing keyboard input, paste and resizing. It has its own terminal and never routes keys to a Herdr session.
+
 **Offline preview** remains the default. Six fictional issues connect three sample projects with Claude Code, Codex and Fish sessions. Typing echoes locally in the sample. The browser preview is entirely offline. Redmine sync, sending keys to live terminals and writing vault files are [planned](docs/ROADMAP.md).
 
 ![Workbench native Desk showing a Redmine issue, a VTE terminal and an editable Markdown note](docs/images/native.png)
@@ -75,6 +77,29 @@ Notes must be UTF-8 text without NUL bytes and at most 1 MiB. A missing or unrea
 
 The [protocol 22 schema excerpt](native/schema/herdr-0.9.1-observe.json) comes from `herdr api schema --json`. It contains the request and success response variants for `session.snapshot`, `pane.read` and `pane.get`, with their referenced definitions. The observer rejects other protocol versions.
 
+### Try the shell lab
+
+Click **Shell lab** in either desktop window or start it directly. You need a Linux desktop with Bash, Bubblewrap at `/usr/bin/bwrap`, a merged `/usr` layout and permission to create the required namespaces.
+
+```sh
+cargo run --locked --manifest-path native/Cargo.toml -- --shell-lab
+```
+
+The lab starts in **Observing**. Choose **Take control** and try `pwd`, `echo ışık` or `stty size`. Resize the window and run `stty size` again. The amber border indicates that typing is enabled.
+
+| Action | Shortcut |
+| --- | --- |
+| Take control | Ctrl+Shift+T |
+| Release | Shift+Esc |
+| Copy a selection | Ctrl+Shift+C |
+| Paste one line | Ctrl+Shift+V or Shift+Insert |
+| Start a fresh shell after exit | Ctrl+Shift+R |
+| Close the lab | Ctrl+Q |
+
+Paste accepts up to 1,024 bytes of plain text without control characters or line breaks. Press Enter separately to submit a command. Focus loss, 60 seconds without input, release and disconnection invalidate pending clipboard reads and text composition. Reconnecting always starts a new shell with input off.
+
+**Files in the lab are temporary.** Closing the window or exiting Bash discards them. Bubblewrap gives Bash a private `/tmp`, a separate network namespace and read-only system binaries and libraries. Workbench does not mount your home or vault, load shell startup files or save shell history. If isolation fails, the lab cannot run. Use the lab for trusted test commands. It is not designed to contain hostile code.
+
 ## Check a change
 
 ```sh
@@ -98,6 +123,13 @@ native/tests/herdr-fixture.sh native/target/debug/workbench-preview
 ```
 
 Watch the counter advance and the note change to revision 2. Resize the window, try typing in the terminal and close it. The fixture checks for unexpected input and size changes, verifies that the same process survived, then stops its temporary server. It uses a private temporary home directory.
+
+Run the shell integration checks with Bubblewrap, Xvfb, xauth, xdotool and system Python 3 with PyGObject and GTK 4. The tests use a separate virtual display and clipboard.
+
+```sh
+native/tests/shell-lab.sh native/target/debug/workbench-preview
+WB_TEST_SCALE=2 native/tests/shell-lab.sh native/target/debug/workbench-preview
+```
 
 The browser tests check keyboard control, the ring and tree, filtering, export, layout, reduced motion and unexpected HTTP requests. Keep test fixtures fictional. Please exclude API keys, terminal logs, machine identifiers and real notes from examples, screenshots and bug reports.
 

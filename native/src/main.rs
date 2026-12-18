@@ -14,9 +14,13 @@ const AGENTS: [&str; 3] = ["Claude Code", "Codex", "Fish"];
 
 mod cli;
 mod fixtures;
+mod gate;
 mod herdr;
+mod lab;
 mod note;
 mod observe;
+mod pty;
+mod sandbox;
 use fixtures::{ISSUES, Issue};
 
 // Draw the same angular monogram at any display scale.
@@ -435,6 +439,7 @@ fn build(app: &Application) {
         }
     });
     head.append(&live);
+    head.append(&lab::launcher(app));
     layout.append(&head);
 
     let body = row("workspace", 0);
@@ -923,6 +928,7 @@ fn main() -> glib::ExitCode {
         match &start {
             cli::Start::Observe(options) => observe::open(app, options.clone()),
             cli::Start::Sample => build(app),
+            cli::Start::ShellLab => lab::open(app),
             cli::Start::Help => unreachable!(),
         }
     });
