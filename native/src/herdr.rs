@@ -1,4 +1,5 @@
-//! Read-only client for Herdr 0.9.1. Run all operations on a worker thread.
+//! Read-only polling client for Herdr 0.9.1. Explicit launches live in a separate module.
+pub mod launch;
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -58,7 +59,8 @@ pub struct PaneInfo {
     pub tab: String,
     pub agent: String,
     pub status: String,
-    workspace_id: String,
+    pub workspace_id: String,
+    pub workspace: String,
     tab_id: String,
 }
 
@@ -145,29 +147,34 @@ impl Request<'_> {
     }
 
     fn send(&self, socket: &Path) -> Result<Value> {
-        let mut stream = UnixStream::connect(socket)?;
-        stream.set_read_timeout(Some(TIMEOUT))?;
-        stream.set_write_timeout(Some(TIMEOUT))?;
-        writeln!(stream, "{}", self.payload())?;
-        let mut bytes = Vec::new();
-        BufReader::new(stream.take(LIMIT)).read_until(b'\n', &mut bytes)?;
-        if bytes.last() != Some(&b'\n') {
-            return Err(Problem::Disconnected);
-        }
-        let mut reply: Value = serde_json::from_slice(&bytes).map_err(|_| Problem::Invalid)?;
-        if reply["id"] != "wb" || !reply["error"].is_null() {
-            return Err(Problem::Disconnected);
-        }
+        let mut result = exchange(UnixStream::connect(socket)?, &self.payload())?;
         let (tag, key) = match self {
             Self::Inventory => ("session_snapshot", "snapshot"),
             Self::Read(_) => ("pane_read", "read"),
             Self::Identity(_) => ("pane_info", "pane"),
         };
-        if reply["result"]["type"] != tag || !reply["result"][key].is_object() {
+        if result["type"] != tag || !result[key].is_object() {
             return Err(Problem::Invalid);
         }
-        Ok(reply["result"][key].take())
+        Ok(result[key].take())
     }
+}
+
+// Transport only. The polling client and launcher each build their own requests.
+fn exchange(mut stream: UnixStream, payload: &Value) -> Result<Value> {
+    stream.set_read_timeout(Some(TIMEOUT))?;
+    stream.set_write_timeout(Some(TIMEOUT))?;
+    writeln!(stream, "{}", payload)?;
+    let mut bytes = Vec::new();
+    BufReader::new(stream.take(LIMIT)).read_until(b'\n', &mut bytes)?;
+    if bytes.last() != Some(&b'\n') {
+        return Err(Problem::Disconnected);
+    }
+    let mut reply: Value = serde_json::from_slice(&bytes).map_err(|_| Problem::Invalid)?;
+    if reply["id"] != "wb" || !reply["error"].is_null() {
+        return Err(Problem::Disconnected);
+    }
+    Ok(reply["result"].take())
 }
 
 fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
@@ -200,14 +207,22 @@ fn inventory(snapshot: &Value) -> Result<Vec<PaneInfo>> {
                     terminal: Some(field(pane, "terminal_id")?.into()),
                 },
                 workspace_id: workspace_id.into(),
+                workspace: snapshot["workspaces"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|w| w["workspace_id"] == workspace_id)
+                    .and_then(|w| field(w, "label").ok())
+                    .unwrap_or(workspace_id)
+                    .into(),
                 tab_id: tab_id.into(),
                 tab: if tab.bytes().all(|c| c.is_ascii_digit()) {
                     format!("Tab {tab}")
                 } else {
                     tab.into()
                 },
-                agent: field(pane, "agent").unwrap_or("Shell").into(),
-                status: field(pane, "agent_status")?.into(),
+                agent: field(pane, "agent").unwrap_or("Terminal").into(),
+                status: field(pane, "agent_status").unwrap_or("unknown").into(),
             })
         })
         .collect()
@@ -429,6 +444,17 @@ mod tests {
                 terminal: None,
             }),
         )
+    }
+
+    #[test]
+    fn missing_status_does_not_turn_into_an_idle_or_blocked_agent() {
+        let mut data = snapshot("a");
+        let snap = &mut data["snapshot"];
+        snap["panes"][0]["agent_status"] = Value::Null;
+        snap["workspaces"] = json!([{"workspace_id":"w","label":"Campus"}]);
+        let panes = inventory(snap).unwrap();
+        assert_eq!(panes[0].status, "unknown");
+        assert_eq!(panes[0].workspace, "Campus");
     }
 
     #[test]

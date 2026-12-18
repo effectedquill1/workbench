@@ -139,7 +139,7 @@ scrolledwindow, scrolledwindow > viewport { background: transparent; }
 .session-name { background: rgba(8, 12, 18, 0.65); border: 1px solid rgba(232, 239, 246, 0.16); border-radius: 7px; color: #edf3f9; padding: 3px 10px; caret-color: #edf3f9; }
 .session-name:focus-within { border-color: #9ce6cb; }
 .session-name.error { border-color: #ffa7ae; }
-.inventory { min-width: 212px; }
+.inventory { min-width: 264px; }
 .inventory button.issue { padding: 12px 10px; }
 .session-name text selection { background: #425669; color: #fff; }
 
@@ -150,3 +150,20 @@ scrolledwindow, scrolledwindow > viewport { background: transparent; }
 .lab-scroll slider:hover { background: #879bb1; }
 
 button.notes-toggle:disabled { opacity: 0.48; }
+
+/* Herdr activity and the new-tab chooser */
+.agent-filters { margin: 2px 2px 12px; background: rgba(7, 12, 18, 0.48); border-radius: 8px; padding: 3px; }
+.agent-filters button { font-size: 14px; padding: 5px 10px; }
+.agent-filters button:checked { background: #374354; color: #f5f8ff; }
+.agent-filters .waiting { color: #ffb0b6; }
+.agent-filters .waiting:checked { color: #ffd2d6; background: #533443; }
+button.launch-start { color: #b4f6df; background: rgba(84, 191, 159, .12); border-color: rgba(151, 236, 207, .33); font-weight: 600; }
+button.launch-start:hover { background: rgba(84, 191, 159, .24); }
+.launch-body { padding: 24px; background: rgba(12, 18, 28, .89); }
+.launch-title { margin-bottom: 6px; }
+.launch-field dropdown > button, button.agent-option { background: rgba(130, 155, 184, .08); border: 1px solid rgba(202, 215, 233, .16); padding: 9px 12px; }
+.launch-field dropdown > button { padding: 4px 10px; }
+button.agent-option:hover { background: rgba(130, 155, 184, .17); }
+button.agent-option:checked { color: #c0fae5; background: rgba(84, 191, 159, .17); border-color: #82d6b9; }
+.launch-controls { border-top: 1px solid rgba(232, 239, 246, .10); padding-top: 16px; }
+.launch-controls button { padding: 8px 15px; }

@@ -13,7 +13,7 @@ Workbench is an experimental Linux workspace. The goal is to put a Redmine issue
 
 ## Status
 
-**Phase 4 is ready to try.** The Rust desktop includes a [read-only observer](../README.md#observe-a-local-session) for an existing Herdr session and one Markdown file. The default desktop preview and the browser still use fictional data. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The next milestone is live agent lifecycle management.
+**Phase 5 is ready to try.** The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Terminal screens and notes stay read-only. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The live project graph is next. The default sample and the browser still use fictional data.
 
 | Simulated in V3 | Becomes real in |
 | --- | --- |
@@ -65,10 +65,11 @@ The desktop and a separate Rust command read selected Redmine projects and write
 
 ### 5 · Agent lifecycle and activity
 
-Start or reconnect Claude Code, Codex, Fish and other configured command-line tools through Herdr, and add an attention list.
+Start Claude Code, Codex, Fish, Gemini, Antigravity or OpenCode in a new background tab of an existing Herdr workspace. The observer follows the verified terminal. Closing Workbench leaves it running.
 
-- State matches Herdr for active, waiting, disconnected and unknown panes. Uncertain state is labelled Unknown, never guessed.
-- No approval or prompt is ever answered automatically.
+- **Needs you** filters to blocked agents. Working, Idle, Done and Unknown follow Herdr's reports. A disconnected session clears the attention count and marks its panes Disconnected.
+- **Reconnect** retains the terminal identity. A replacement requires an explicit selection.
+- Herdr owns all input and approvals. A launch uses a fixed executable and a separate working directory. Workbench never retries a launch after a missing or ambiguous reply.
 
 ### 6 · Live project, issue, agent and note graph
 

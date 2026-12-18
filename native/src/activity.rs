@@ -54,6 +54,9 @@ impl Activity {
 
 /// True when the trimmed query is empty or occurs, ignoring case, inside one field.
 pub fn matches(query: &str, tab: &str, agent: &str, pane_id: &str) -> bool {
+    if query.trim().is_empty() {
+        return true;
+    }
     let query = fold(query.trim());
     [tab, agent, pane_id]
         .iter()

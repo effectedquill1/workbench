@@ -1,10 +1,14 @@
 //! The observer owns a VTE display only. It never attaches a PTY to it.
+mod launcher;
+
 use super::{
     Application, ApplicationWindow, Button, Label, Orientation, Pane,
+    activity::{self, Activity},
     cli::{Options, valid_session},
     flexible, gdk, glib,
     herdr::{Client, Frame, PaneInfo, Problem, Selection, Update},
     icon, label, logo, note, pango, row,
+    tools::TOOLS,
 };
 use sourceview5::prelude::*;
 use std::{
@@ -20,7 +24,11 @@ struct Observer {
     next: Cell<Instant>,
     panes: RefCell<Vec<PaneInfo>>,
     buttons: Pane,
-    count: Label,
+    online: Cell<bool>,
+    launch: Button,
+    search: gtk::SearchEntry,
+    all: gtk::ToggleButton,
+    needs: gtk::ToggleButton,
     heading: Label,
     status: Label,
     grid: Label,
@@ -51,7 +59,10 @@ impl Observer {
         self.empty.set_label("Waiting for Herdr…");
         self.set_status("Connecting…", "idle");
         if switched {
+            self.online.set(false);
             self.panes.take();
+            self.search.set_text("");
+            self.all.set_active(true);
             self.connection.set_label("Connecting…");
         }
         self.rebuild();
@@ -62,44 +73,76 @@ impl Observer {
         let selected = client.target.as_ref();
         self.clear.set_visible(selected.is_some());
         let panes = self.panes.borrow();
-        self.count.set_label(&panes.len().to_string());
+        let online = self.online.get();
+        self.launch.set_sensitive(online && !panes.is_empty());
+        self.buttons.set_sensitive(online);
+        let attention = panes
+            .iter()
+            .filter(|p| Activity::from_herdr(&p.status, online).needs_you())
+            .count();
+        self.all.set_label(&format!("All  {}", panes.len()));
+        self.needs.set_label(&if online {
+            format!("Needs you  {attention}")
+        } else {
+            "Needs you  –".into()
+        });
+        if attention > 0 {
+            self.needs.add_css_class("waiting");
+        } else {
+            self.needs.remove_css_class("waiting");
+        }
+        let query = self.search.text();
+        let only_blocked = self.needs.is_active();
         self.heading
             .set_label(selected.map_or("Terminal", |s| &s.id));
+        let focus = self.buttons.focus_child().map(|b| b.widget_name());
         while let Some(child) = self.buttons.first_child() {
             self.buttons.remove(&child);
         }
         for pane in panes.iter() {
-            let button = Button::new();
-            button.add_css_class("issue");
-            if selected == Some(&pane.target) {
-                button.add_css_class("active");
+            let selected = selected == Some(&pane.target);
+            if selected {
                 self.heading
                     .set_label(&format!("{}   /   {}", pane.tab, pane.target.id));
             }
+            let state = Activity::from_herdr(&pane.status, online);
+            let agent = TOOLS
+                .iter()
+                .find(|tool| tool.agent_kind() == Some(pane.agent.as_str()))
+                .map_or(pane.agent.as_str(), |tool| tool.label());
+            if (only_blocked && !state.needs_you())
+                || !(activity::matches(&query, &pane.tab, agent, &pane.target.id)
+                    || activity::matches(&query, &pane.workspace, &pane.agent, &pane.workspace_id))
+            {
+                continue;
+            }
+            let button = Button::new();
+            button.add_css_class("issue");
+            button.set_widget_name(pane.target.terminal.as_deref().unwrap_or_default());
+            button.set_tooltip_text(Some(&format!(
+                "{}   /   {}   ·   {}",
+                pane.workspace, pane.tab, pane.target.id
+            )));
+            if selected {
+                button.add_css_class("active");
+            }
             let item = Pane::new(Orientation::Vertical, 5);
-            let agent = match pane.agent.as_str() {
-                "claude" => "Claude Code",
-                "codex" => "Codex",
-                "agy" => "Antigravity",
-                "gemini" => "Gemini",
-                other => other,
-            };
             let top = row("pane-info", 8);
             top.append(&flexible(label(&pane.tab, "project-name")));
-            let (status, color) = match pane.status.as_str() {
-                "unknown" if pane.agent == "Shell" => ("", "idle"),
-                "working" => ("Working", "working"),
-                "blocked" => ("Needs you", "attention"),
-                "done" => ("Done", "working"),
-                "idle" => ("Idle", "idle"),
-                _ => ("Unknown", "idle"),
-            };
-            let tag = label(status, "issue-state");
-            tag.add_css_class(color);
+            let tag = label(state.label(), "issue-state");
+            tag.add_css_class(state.css());
             top.append(&tag);
             item.append(&top);
             item.append(&flexible(label(
-                &format!("{}    ·    {}", pane.target.id, agent),
+                &format!(
+                    "{}  ·  {}",
+                    pane.target.id,
+                    if pane.tab.eq_ignore_ascii_case(agent) {
+                        &pane.workspace
+                    } else {
+                        agent
+                    }
+                ),
                 "id",
             )));
             button.set_child(Some(&item));
@@ -112,7 +155,36 @@ impl Observer {
                 }
             });
             self.buttons.append(&button);
+            if focus.as_ref() == Some(&button.widget_name()) {
+                button.grab_focus();
+            }
         }
+        if self.buttons.first_child().is_none() {
+            let message = if !online {
+                "Waiting for Herdr"
+            } else if panes.is_empty() {
+                "Open a workspace in Herdr"
+            } else if !query.trim().is_empty() {
+                "No matching panes"
+            } else {
+                "No agent needs you"
+            };
+            let empty = label(message, "sub");
+            empty.set_halign(gtk::Align::Center);
+            empty.set_margin_top(20);
+            self.buttons.append(&empty);
+        }
+    }
+
+    fn reconnect(&self) {
+        // Preserve the pinned identity and stale frame. Re-discover the socket
+        // and invalidate any in-flight poll without launching another process.
+        let mut client = self.client.borrow_mut();
+        *client = Client::new(client.session.clone(), client.target.clone());
+        self.generation.set(self.generation.get() + 1);
+        self.next.set(Instant::now());
+        self.connection.set_label("Reconnecting…");
+        self.set_status("Reconnecting…", "idle");
     }
 
     fn set_status(&self, message: &str, color: &str) {
@@ -168,7 +240,9 @@ impl Observer {
         let received = match result {
             Err(e) => {
                 self.connection.set_label(&format!("{session}  ·  Offline"));
-                self.buttons.set_sensitive(false);
+                if self.online.replace(false) {
+                    self.rebuild();
+                }
                 self.problem(e);
                 self.next.set(Instant::now() + Duration::from_secs(2));
                 return;
@@ -177,8 +251,7 @@ impl Observer {
         };
         self.connection
             .set_label(&format!("{session}  ·  Connected"));
-        self.buttons.set_sensitive(true);
-        if changed || *self.panes.borrow() != received.panes {
+        if !self.online.replace(true) || changed || *self.panes.borrow() != received.panes {
             self.panes.replace(received.panes);
             self.rebuild();
         }
@@ -287,9 +360,27 @@ pub fn open(app: &Application, opts: Options) {
     rail.set_hexpand(false);
     let section = row("section", 10);
     section.append(&flexible(label("Herdr", "group")));
-    let count = label("", "sub");
-    section.append(&count);
+    let launch = action("+  Start");
+    launch.add_css_class("launch-start");
+    launch.set_tooltip_text(Some("Start a tool in a new Herdr tab"));
+    section.append(&launch);
     rail.append(&section);
+    let search = gtk::SearchEntry::builder()
+        .placeholder_text("Find pane or tool")
+        .build();
+    search.add_css_class("issue-search");
+    search.set_tooltip_text(Some("Search panes, agents and workspaces  ·  Ctrl K"));
+    rail.append(&search);
+    let filters = row("agent-filters", 4);
+    let all = gtk::ToggleButton::with_label("All");
+    let needs = gtk::ToggleButton::with_label("Needs you");
+    needs.set_group(Some(&all));
+    all.set_active(true);
+    all.set_hexpand(true);
+    needs.set_hexpand(true);
+    filters.append(&all);
+    filters.append(&needs);
+    rail.append(&filters);
     let buttons = Pane::new(Orientation::Vertical, 4);
     rail.append(
         &gtk::ScrolledWindow::builder()
@@ -302,6 +393,9 @@ pub fn open(app: &Application, opts: Options) {
     let line = row("repo", 8);
     line.append(&icon("network-wired"));
     line.append(&connection);
+    let reconnect = action("Reconnect");
+    reconnect.set_tooltip_text(Some("Refresh this session and keep the selected terminal"));
+    line.append(&reconnect);
     rail.append(&line);
     body.append(&rail);
 
@@ -356,9 +450,10 @@ pub fn open(app: &Application, opts: Options) {
     body.append(&split);
     let foot = row("footer", 12);
     foot.append(&flexible(label(
-        "Only the selected pane and note are displayed. No input or resize is sent.",
+        "Read only   ·   Reply to prompts in Herdr. Closing this window leaves your tabs running.",
         "hint",
     )));
+    foot.append(&label("Ctrl K    Find pane", "hint"));
     foot.append(&label("Ctrl Q    Close observer", "hint"));
     root.append(&foot);
 
@@ -371,7 +466,11 @@ pub fn open(app: &Application, opts: Options) {
         next: Cell::new(Instant::now()),
         panes: RefCell::default(),
         buttons,
-        count,
+        online: Cell::new(false),
+        launch,
+        search,
+        all,
+        needs,
         heading,
         status,
         grid,
@@ -384,6 +483,50 @@ pub fn open(app: &Application, opts: Options) {
         received: Cell::new(None),
         scroll,
     });
+    let weak = Rc::downgrade(&view);
+    let parent = win.downgrade();
+    view.launch.connect_clicked(move |_| {
+        if let (Some(view), Some(win)) = (weak.upgrade(), parent.upgrade()) {
+            launcher::open(&view, &win);
+        }
+    });
+    let weak = Rc::downgrade(&view);
+    reconnect.connect_clicked(move |_| {
+        if let Some(view) = weak.upgrade() {
+            view.reconnect();
+        }
+    });
+    let weak = Rc::downgrade(&view);
+    view.needs.connect_toggled(move |_| {
+        if let Some(view) = weak.upgrade() {
+            view.rebuild();
+        }
+    });
+    let weak = Rc::downgrade(&view);
+    view.search.connect_changed(move |_| {
+        if let Some(view) = weak.upgrade() {
+            view.rebuild();
+        }
+    });
+    let weak = Rc::downgrade(&view);
+    view.search.connect_activate(move |_| {
+        if let Some(view) = weak.upgrade()
+            && let Some(first) = view.buttons.first_child().and_downcast::<Button>()
+            && first.is_sensitive()
+        {
+            first.emit_clicked();
+        }
+    });
+    let find = gtk::gio::SimpleAction::new("find-pane", None);
+    let weak = Rc::downgrade(&view);
+    find.connect_activate(move |_, _| {
+        if let Some(view) = weak.upgrade() {
+            view.search.grab_focus();
+            view.search.select_region(0, -1);
+        }
+    });
+    win.add_action(&find);
+    app.set_accels_for_action("win.find-pane", &["<Control>k"]);
     let weak = Rc::downgrade(&view);
     view.clear.connect_clicked(move |_| {
         if let Some(v) = weak.upgrade() {

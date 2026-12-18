@@ -12,6 +12,7 @@ const GREY: &str = "\x1b[38;2;164;167;175m";
 const END: &str = "\x1b[0m";
 const AGENTS: [&str; 3] = ["Claude Code", "Codex", "Fish"];
 
+mod activity;
 mod cli;
 mod fixtures;
 mod gate;
@@ -22,6 +23,7 @@ mod observe;
 mod pty;
 mod redmine_window;
 mod sandbox;
+mod tools;
 use fixtures::{ISSUES, Issue};
 
 // Draw the same angular monogram at any display scale.

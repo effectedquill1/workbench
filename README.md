@@ -2,7 +2,7 @@
 
 A Linux desktop for following a Herdr terminal and an Obsidian Markdown note side by side.
 
-**Live observer** shows one real pane and one file you choose. It is read-only. Run it with [the native app](#observe-a-local-session), or click **Observe live** in the sample window.
+**[Live observer](#observe-a-local-session)** follows one Herdr pane and one file you choose. You can [start a new tool](#start-and-reconnect-tools) or find agents that need you. Terminal screens and notes stay read-only. Click **Observe live** in the sample window to connect.
 
 **[Redmine import](#bring-redmine-issues-into-obsidian)** lets you select projects, preview changes and save Markdown into a vault. Open **Issues** in the observer to search the last import offline.
 
@@ -10,7 +10,9 @@ A Linux desktop for following a Herdr terminal and an Obsidian Markdown note sid
 
 **Offline preview** remains the default. Six fictional issues connect three sample projects with Claude Code, Codex and Fish sessions. Typing echoes locally in the sample. The browser preview is entirely offline. The Redmine importer and disposable shell are separate desktop tools. See the [roadmap](docs/ROADMAP.md) for future work.
 
-![Workbench native Desk showing a Redmine issue, a VTE terminal and an editable Markdown note](docs/images/native.png)
+![Live observer with four example Herdr panes, a review waiting for input and a Markdown note](docs/images/activity.png)
+
+[New tab dialog](docs/images/launch.png) · [Offline native Desk](docs/images/native.png) · [Roadmap](docs/ROADMAP.md)
 
 ## Try the browser preview
 
@@ -78,6 +80,18 @@ The observer uses Herdr's local status command to locate its Unix socket. It req
 Notes must be UTF-8 text without NUL bytes and at most 1 MiB. A missing or unreadable file shows an error and keeps any last good copy visible. Workbench watches only the chosen file. It does not scan the vault, send the note to an agent, save terminal output or require a Redmine key.
 
 The [protocol 22 schema excerpt](native/schema/herdr-0.9.1-observe.json) comes from `herdr api schema --json`. It contains the request and success response variants for `session.snapshot`, `pane.read` and `pane.get`, with their referenced definitions. The observer rejects other protocol versions.
+
+### Start and reconnect tools
+
+Open at least one workspace in the local Herdr session first. Workbench lists the panes without reading their screens until you choose one.
+
+- **Find a pane** with **Ctrl+K**. Search by workspace, tab, tool or pane ID. Press **Enter** to view the first match. **Needs you** shows only agents Herdr reports as blocked. Unknown status stays **Unknown**, even if the terminal text looks like a question.
+- **Start** opens the [new tab dialog](docs/images/launch.png). Choose a tool, check the session and workspace, then choose a trusted project folder. **Start & view** runs the tool with your normal local permissions in a new background tab. The tool may read or change files according to its own settings. Workbench verifies the new terminal before displaying it. The original Herdr tab keeps focus.
+- **Reconnect** refreshes the current session and keeps the selected terminal identity. It never starts a process or replays input. To follow another terminal after a restart, select it in the list. To reopen a running agent after closing Workbench, connect to its session and select its pane.
+
+Install the tools you want and make their executables available on the desktop app’s `PATH`. The presets are Claude Code (`claude`), Codex (`codex`), Fish (`fish`), Gemini (`gemini`), Antigravity (`agy`) and OpenCode (`opencode`). Workbench resolves the executable from absolute search directories and passes the project folder separately. Tool dependencies must be available to the Herdr server.
+
+The [launch request](native/schema/herdr-0.9.1-launch.json) uses `layout.apply` with a single executable and no existing tab or pane ID. No prompt, note, startup flags or approval answers are sent. **Reply to prompts in Herdr.** If Workbench cannot verify a launch, check Herdr before starting again. It never retries the request automatically.
 
 ### Try the shell lab
 
@@ -162,6 +176,14 @@ native/tests/herdr-fixture.sh native/target/debug/workbench-preview
 ```
 
 Watch the counter advance and the note change to revision 2. Resize the window, try typing in the terminal and close it. The fixture checks for unexpected input and size changes, verifies that the same process survived, then stops its temporary server. It uses a private temporary home directory.
+
+To test launching a new tab, run the following from a Bash shell. This test uses a stand-in executable in a private Herdr session. It checks the folder, single launch, lack of input, original focus and survival of both processes.
+
+```bash
+test_bin=$(cargo test --locked --manifest-path native/Cargo.toml --bin workbench-preview \
+    --no-run --message-format=json | jq -er 'select(.profile.test and .target.name=="workbench-preview") | .executable')
+native/tests/herdr-launch.sh "$test_bin"
+```
 
 Run the shell integration checks with Bubblewrap, Xvfb, xauth, xdotool and system Python 3 with PyGObject and GTK 4. The tests use a separate virtual display and clipboard.
 
