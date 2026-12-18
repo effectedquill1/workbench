@@ -399,7 +399,7 @@ fn build(app: &Application) {
 
     let head = row("head", 12);
     head.append(&logo());
-    head.append(&label("Workbench", "brand"));
+    head.append(&label("Workbench 3", "brand"));
     head.append(&flexible(label(" /    Native preview", "sub")));
     let switcher = row("views", 2);
     let views = ["Desk", "Focus"].map(|name| {

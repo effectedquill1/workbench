@@ -117,6 +117,7 @@ function showAppearance(el) {
     '<div class="line"><h3>Wallpaper</h3><div class="wallpapers"></div></div>' +
     '<div class="line"><label for="shade">Panel opacity</label> <output id="opacityValue"></output>' +
     '<input id="shade" type="range" min="50" max="98" step="1"></div>' +
+    '<div class="line"><label class="row"><input type="checkbox" id="solidTerm">Solid terminal background</label></div>' +
     '<div class="row end"><button id="defaults">Reset</button><button id="done" class="primary">Done</button></div>';
   const root = document.documentElement;
   const options = { harbor: 'Bosphorus', night: 'Nightfall', plain: 'Solid' };
@@ -131,6 +132,9 @@ function showAppearance(el) {
     b.onclick = () => setTheme(theme);
     $('.wallpapers').append(b);
   }
+  const solid = $('#solidTerm');
+  solid.checked = root.hasAttribute('data-solid-terminal');
+  solid.onchange = () => root.toggleAttribute('data-solid-terminal', solid.checked);
   const slider = $('#shade');
   slider.value = Number(root.style.getPropertyValue('--glass') || 0.65) * 100;
   slider.oninput = () => {
@@ -140,6 +144,8 @@ function showAppearance(el) {
   slider.oninput();
   setTheme(root.dataset.theme || 'harbor');
   $('#defaults').onclick = () => {
+    solid.checked = false;
+    solid.onchange();
     slider.value = 65;
     slider.oninput();
     setTheme('harbor');

@@ -1,0 +1,49 @@
+name: Workbench checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_BUILD_JOBS: "2"
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install GTK dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgtk-4-dev libgtksourceview-5-dev libvte-2.91-gtk4-dev
+      - name: Check the native preview
+        run: |
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+          cargo test --locked
+          cargo build --locked
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install the test browser
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install playwright==1.58.0
+          .venv/bin/playwright install --with-deps ${{ matrix.browser }}
+      - name: Test the offline bundle
+        run: |
+          python3 build-preview.py
+          .venv/bin/python check-preview.py ${{ matrix.browser }}

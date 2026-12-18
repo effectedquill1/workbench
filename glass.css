@@ -73,8 +73,12 @@ footer {
     inset 0 1px #f0f5ff0c;
 }
 .panel.terminal {
-  background: rgb(8 14 26 / calc(var(--glass) + 0.1));
+  background: rgb(8 14 26 / max(.8, calc(var(--glass) + 0.15)));
   backdrop-filter: blur(6px) saturate(110%);
+}
+html[data-solid-terminal] .panel.terminal {
+  background: #0f151d;
+  backdrop-filter: none;
 }
 .panel.terminal.typing {
   box-shadow:

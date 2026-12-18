@@ -1,6 +1,6 @@
 # Workbench roadmap
 
-Workbench is an experimental Linux workspace that puts a Redmine issue, a live terminal session and a Markdown note side by side. The native app uses Rust, GTK4, VTE and GtkSourceView. Terminal sessions belong to the Herdr TUI, notes live in an Obsidian vault and Redmine stays the source of truth for issue fields.
+Workbench is an experimental Linux workspace. The goal is to put a Redmine issue, its live terminal session and a Markdown note side by side. The native app uses Rust, GTK4, VTE and GtkSourceView. Terminal sessions belong to the Herdr TUI, notes live in an Obsidian vault and Redmine stays the source of truth for issue fields.
 
 ## Principles
 
@@ -20,7 +20,7 @@ Workbench is an experimental Linux workspace that puts a Redmine issue, a live t
 | Sample terminal screens and local echo after Take control | Phase 2 (observe), Phase 3 (typing) |
 | Editable notes held in memory | Phase 2 (read), Phase 4 (save with conflict checks) |
 | Issue list, Redmine summary and sync preview | Phase 4 |
-| Agent states: Working, Needs you, Idle | Phase 5 |
+| Agent states including Working, Needs you and Idle | Phase 5 |
 | Ring and tree agent map, project lanes | Phase 6 |
 | Usage and cost views | Optional, once a reliable usage source exists |
 
@@ -30,9 +30,9 @@ Workbench is an experimental Linux workspace that puts a Redmine issue, a live t
 
 Native glass desk with Desk and Focus views, plus browser prototypes of the map, usage and sync views.
 
-- The terminal stays opaque and high contrast over the wallpaper. Panels are tinted with no backdrop blur.
-- Switching views revokes control. V3 never sends a resize; from Phase 2, observers scroll or fit the grid instead.
-- Unit tests cover the input filter: escape sequences are dropped and Enter never executes.
+- The native terminal is opaque, with tinted side panels. In the browser, a dark glass terminal has a solid background option under Appearance.
+- Switching views revokes control. V3 sends no resize event to Herdr. From Phase 2, observers scroll or fit the existing grid.
+- Unit tests verify that the input filter drops escape sequences and that Enter never executes commands.
 - No network requests and no child processes. The only writes are downloads you request from the browser prototype.
 
 ### 2 · Live read-only observation
@@ -42,7 +42,7 @@ Connect one Herdr pane to VTE and watch one chosen Markdown file.
 - Viewing sends no keys and no resize. Closing the window leaves the process running.
 - Inventory and agent state are read separately from terminal bytes. The client is built against the API schema of the installed Herdr release, kept in the repository.
 - Editing the file in Obsidian refreshes the view.
-- **Offline and errors:** if Herdr stops, the pane shows Disconnected, keeps its last frame, marks it stale and retries without stealing focus. A missing note shows a clear empty state, never a crash.
+- **Offline and errors** — if Herdr stops, the pane shows Disconnected, keeps its last frame, marks it stale and retries without stealing focus. A missing note shows a clear empty state, never a crash.
 
 ### 3 · Controlled typing in a test shell
 
@@ -56,12 +56,12 @@ Route input to one disposable shell only.
 
 A separate Rust command reads selected Redmine projects and writes Markdown. An optional systemd user timer runs it on a configurable interval, five minutes by default, with Workbench and Obsidian closed.
 
-- **Scope:** only the project IDs you select, using a dedicated read-only account. The credential sits in a protected store outside the repository and the vault.
-- **Fields:** a minimal, documented set. No attachments in the first version.
-- **Files:** generated summaries go under `Generated/`, owned by the sync. Personal notes go under `Notes/`, owned by you. Paths use numeric IDs so renames never break links. Front matter carries title, project, status, assignee, due date and last update, so Obsidian Bases can list open, closed, assigned and overdue issues. Readable names live in a generated index.
-- **Writes:** preview before writing, replace files atomically, publish the index last. A second identical import writes zero files. Local edits to generated files are flagged, never overwritten silently.
-- **Incremental sync:** fetch issues changed since the last success, plus a periodic full check that catches moved, closed or newly hidden issues.
-- **Offline and errors:** if Redmine is unreachable, TLS fails or the credential is rejected, stop without falling back to an insecure connection. Keep the last good snapshot and show its age. A partial run never publishes a half-updated index. The timer and the app report the same last-success time.
+- **Scope** — only the project IDs you select, preferably using a dedicated read-only account. The credential sits in a protected store outside the repository and the vault.
+- **Fields** — a minimal, documented set. No attachments in the first version.
+- **Files** — generated summaries go under `Generated/`, owned by the sync. Personal notes go under `Notes/`, owned by you. Paths use numeric IDs so renames never break links. Front matter carries title, project, status, assignee, due date and last update, so Obsidian Bases can list open, closed, assigned and overdue issues. Readable names live in a generated index.
+- **Writes** — preview before writing, replace files atomically, publish the index last. A second identical import writes zero files. Local edits to generated files are flagged, never overwritten silently.
+- **Incremental sync** — fetch issues changed since the last success, plus a periodic full check that catches moved, closed or newly hidden issues.
+- **Offline and errors** — if Redmine is unreachable, TLS fails or the credential is rejected, stop without falling back to an insecure connection. Keep the last good snapshot and show its age. A partial run never publishes a half-updated index. The timer and the app report the same last-success time.
 
 ### 5 · Agent lifecycle and activity
 
@@ -72,7 +72,7 @@ Start or reconnect Claude Code, Codex, Fish and other configured command-line to
 
 ### 6 · Live project, issue, agent and note graph
 
-Connect the map to verified relationships: project, issue, agent session and note.
+Connect projects, issues, agent sessions and notes using verified relationships.
 
 - Selecting a node opens the intended agent and note in Focus, read-only.
 - Disconnected or reused pane IDs never gain control.

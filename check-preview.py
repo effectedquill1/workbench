@@ -37,7 +37,10 @@ with sync_playwright() as pw:
     click('#settingsBtn')
     click('[data-theme="night"]')
     assert field('html').get_attribute('data-theme')=='night'
+    click('#solidTerm')
+    assert page.evaluate("document.documentElement.hasAttribute('data-solid-terminal')")
     click('#defaults')
+    assert not page.evaluate("document.documentElement.hasAttribute('data-solid-terminal')")
     click('#done')
     click('#usageBtn')
     click('[data-days="7"]')
