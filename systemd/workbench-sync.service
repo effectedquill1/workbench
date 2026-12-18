@@ -1,0 +1,11 @@
+[Unit]
+Description=Import selected Redmine issues into Obsidian
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/workbench-sync apply
+UMask=0077
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateTmp=yes

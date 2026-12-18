@@ -4,9 +4,11 @@ A Linux desktop for following a Herdr terminal and an Obsidian Markdown note sid
 
 **Live observer** shows one real pane and one file you choose. It is read-only. Run it with [the native app](#observe-a-local-session), or click **Observe live** in the sample window.
 
+**[Redmine import](#bring-redmine-issues-into-obsidian)** lets you select projects, preview changes and save Markdown into a vault. Open **Issues** in the observer to search the last import offline.
+
 **[Shell lab](#try-the-shell-lab)** provides a disposable Bash for testing keyboard input, paste and resizing. It has its own terminal and never routes keys to a Herdr session.
 
-**Offline preview** remains the default. Six fictional issues connect three sample projects with Claude Code, Codex and Fish sessions. Typing echoes locally in the sample. The browser preview is entirely offline. Redmine sync, sending keys to live terminals and writing vault files are [planned](docs/ROADMAP.md).
+**Offline preview** remains the default. Six fictional issues connect three sample projects with Claude Code, Codex and Fish sessions. Typing echoes locally in the sample. The browser preview is entirely offline. The Redmine importer and disposable shell are separate desktop tools. See the [roadmap](docs/ROADMAP.md) for future work.
 
 ![Workbench native Desk showing a Redmine issue, a VTE terminal and an editable Markdown note](docs/images/native.png)
 
@@ -100,6 +102,43 @@ Paste accepts up to 1,024 bytes of plain text without control characters or line
 
 **Files in the lab are temporary.** Closing the window or exiting Bash discards them. Bubblewrap gives Bash a private `/tmp`, a separate network namespace and read-only system binaries and libraries. Workbench does not mount your home or vault, load shell startup files or save shell history. If isolation fails, the lab cannot run. Use the lab for trusted test commands. It is not designed to contain hostile code.
 
+## Bring Redmine issues into Obsidian
+
+The desktop and the headless `workbench-sync` command use the same importer. They need Linux 5.6 or newer and curl at `/usr/bin/curl`. Use a dedicated Redmine account with read access to the projects you need. Enable REST API access on the server.
+
+1. Open **Redmine** from the sample or observer window. Enter the server’s HTTPS base URL, including any installation subpath. Choose the existing Obsidian vault folder.
+2. Expand **Save a new API key** and enter the key locally. **Save key** writes a plaintext file with mode `0600` in the Workbench configuration folder. You can instead choose an existing file owned by your account with mode `0600` or `0400`. Keep credentials outside the vault and your Git checkout. Workbench rejects symlinks in these paths.
+3. Click **Fetch projects** and select the projects you want. **Preview** fetches open and closed issues for exactly those IDs, without subprojects. It reports proposed changes without writing vault files.
+4. Choose **Apply and save** to publish that preview and remember your selection. Open `Generated/Redmine/Index.md` in Obsidian, or click **Issues** in the live observer to search offline by issue number, subject, project or status.
+
+| Vault path | Ownership |
+| --- | --- |
+| `Generated/Redmine/Index.md` | Workbench updates this project index after the issue pages. |
+| `Generated/Redmine/7/42.md` | Workbench manages the summary for issue 42 in project 7. |
+| `Notes/Redmine/42.md` | Follow **My notes** in Obsidian to create your personal note. The importer never writes here. |
+
+Only project IDs and names, issue IDs, subjects, status, assignee names, due dates and update timestamps are retained. Descriptions and attachments are excluded. The client uses GET requests to the [projects API](https://www.redmine.org/projects/redmine/wiki/Rest_Projects) and [issues API](https://www.redmine.org/projects/redmine/wiki/Rest_Issues). It does not post changes to Redmine. The key passes to curl over standard input. TLS errors, redirects, inconsistent pagination and access failures stop the import.
+
+The first import reads the full selection. Later runs overlap the previous check by five minutes. A full reconciliation runs at least once per day when syncing regularly. Files for moved, inaccessible or deselected issues remain on disk but leave the index at reconciliation. Review those older files manually if access permissions change. Each file is staged and replaced atomically. The vault must support hard links and file locking. An identical run makes no vault writes. A local edit to a generated page blocks publication. Preserve the edit in your personal note and move the conflicting file aside before retrying.
+
+Settings and any keys saved through the UI are in `$XDG_CONFIG_HOME/workbench` (default `~/.config/workbench`). A private cache under `$XDG_STATE_HOME/workbench` (default `~/.local/state/workbench`) stores the last successful selection, issue summaries, file hashes and timestamps. Keep that cache alongside the vault when migrating machines. Without it, existing summaries are treated as unrecognized files and protected against overwrites.
+
+### Optional background imports
+
+Complete the desktop setup first. Build and install the command and user units from the checkout, then review the saved selection.
+
+```sh
+cargo build --locked --release --manifest-path native/Cargo.toml --bin workbench-sync
+install -Dm755 native/target/release/workbench-sync ~/.local/bin/workbench-sync
+install -Dm644 -t ~/.config/systemd/user systemd/workbench-sync.service systemd/workbench-sync.timer
+systemctl --user daemon-reload
+~/.local/bin/workbench-sync projects
+~/.local/bin/workbench-sync preview
+~/.local/bin/workbench-sync status
+```
+
+Run `~/.local/bin/workbench-sync apply` to sync once. To opt into automatic imports, use `systemctl --user enable --now workbench-sync.timer`. The timer runs in your user session while both desktop apps are closed, about five minutes after each completed run. Stop it with `systemctl --user disable --now workbench-sync.timer`.
+
 ## Check a change
 
 ```sh
@@ -129,6 +168,12 @@ Run the shell integration checks with Bubblewrap, Xvfb, xauth, xdotool and syste
 ```sh
 native/tests/shell-lab.sh native/target/debug/workbench-preview
 WB_TEST_SCALE=2 native/tests/shell-lab.sh native/target/debug/workbench-preview
+```
+
+Check the importer with a fictional server and private vault inside a network-isolated Bubblewrap namespace. The fixture uses a replacement curl only inside that namespace.
+
+```sh
+native/tests/redmine-sync.sh native/target/debug/workbench-sync
 ```
 
 The browser tests check keyboard control, the ring and tree, filtering, export, layout, reduced motion and unexpected HTTP requests. Keep test fixtures fictional. Please exclude API keys, terminal logs, machine identifiers and real notes from examples, screenshots and bug reports.

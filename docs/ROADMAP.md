@@ -13,12 +13,12 @@ Workbench is an experimental Linux workspace. The goal is to put a Redmine issue
 
 ## Status
 
-**Phase 3 is ready to try.** The Rust desktop includes a [read-only observer](../README.md#observe-a-local-session) for an existing Herdr session and one Markdown file. The default desktop preview and the browser still use fictional data. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The next milestone is a read-only Redmine import.
+**Phase 4 is ready to try.** The Rust desktop includes a [read-only observer](../README.md#observe-a-local-session) for an existing Herdr session and one Markdown file. The default desktop preview and the browser still use fictional data. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The next milestone is live agent lifecycle management.
 
 | Simulated in V3 | Becomes real in |
 | --- | --- |
 | Sample terminal screens and local echo after Take control | Phase 2 (observe), Phase 3 (disposable Bash only) |
-| Editable notes held in memory | Phase 2 (read), Phase 4 (save with conflict checks) |
+| Editable notes held in memory | Phase 2 (read), Phase 4 (generated summaries only). Personal editing stays in Obsidian. |
 | Issue list, Redmine summary and sync preview | Phase 4 |
 | Agent states including Working, Needs you and Idle | Phase 2 (Herdr status), Phase 5 (lifecycle) |
 | Ring and tree agent map, project lanes | Phase 6 |
@@ -54,14 +54,14 @@ The shell lab routes input to its own private PTY. Herdr 0.9.1 accepts input by 
 
 ### 4 · Redmine import and vault files
 
-A separate Rust command reads selected Redmine projects and writes Markdown. An optional systemd user timer runs it on a configurable interval, five minutes by default, with Workbench and Obsidian closed.
+The desktop and a separate Rust command read selected Redmine projects and write Markdown. The observer can open saved issues offline. An optional systemd user timer runs it on a configurable interval, five minutes by default, with Workbench and Obsidian closed.
 
 - **Scope** — only the project IDs you select, preferably using a dedicated read-only account. The credential sits in a protected store outside the repository and the vault.
 - **Fields** — a minimal, documented set. No attachments in the first version.
 - **Files** — generated summaries go under `Generated/`, owned by the sync. Personal notes go under `Notes/`, owned by you. Paths use numeric IDs so renames never break links. Front matter carries title, project, status, assignee, due date and last update, so Obsidian Bases can list open, closed, assigned and overdue issues. Readable names live in a generated index.
-- **Writes** — preview before writing, replace files atomically, publish the index last. A second identical import writes zero files. Local edits to generated files are flagged, never overwritten silently.
+- **Writes** — preview before writing, replace files atomically, publish the index last. A second identical import writes zero vault files. Private sync state records the check time. Local edits to generated files are flagged, never overwritten silently.
 - **Incremental sync** — fetch issues changed since the last success, plus a periodic full check that catches moved, closed or newly hidden issues.
-- **Offline and errors** — if Redmine is unreachable, TLS fails or the credential is rejected, stop without falling back to an insecure connection. Keep the last good snapshot and show its age. A partial run never publishes a half-updated index. The timer and the app report the same last-success time.
+- **Offline and errors** — if Redmine is unreachable, TLS fails or the credential is rejected, stop without falling back to an insecure connection. Keep the last good snapshot and show its age. The importer fetches all pages before publication and publishes the index last. Older summaries remain on disk when a project is deselected or access is lost. The timer and the app report the same last-success time.
 
 ### 5 · Agent lifecycle and activity
 

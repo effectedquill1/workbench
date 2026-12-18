@@ -1,5 +1,5 @@
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 const PAGE_LIMIT: usize = 100;
 const MAX_ITEMS: usize = 50_000;
@@ -38,7 +38,8 @@ fn paginate(
     base: &str,
     mut map_item: impl FnMut(&Value) -> Result<(u64, Value), &'static str>,
 ) -> Result<Vec<Value>, &'static str> {
-    let (mut out, mut seen, mut offset) = (Vec::new(), HashMap::<u64, usize>::new(), 0usize);
+    let (mut out, mut seen, mut offset) = (Vec::new(), HashSet::new(), 0usize);
+    let mut count = None;
     loop {
         let body = get(&format!("{base}{offset}"))?;
         let o = body.as_object().ok_or("response must be object")?;
@@ -55,22 +56,18 @@ fn paginate(
         if off != offset || lim == 0 || items.len() > lim {
             return Err("invalid pagination metadata");
         }
-        if items.is_empty() && offset >= total {
-            return Ok(out);
+        if *count.get_or_insert(total) != total || offset + items.len() > total {
+            return Err("Collection changed during pagination. Refresh the preview.");
         }
-        if items.is_empty() || offset >= total {
-            return Err("inconsistent page or total_count");
+        if items.is_empty() && offset != total {
+            return Err("Incomplete Redmine collection. Refresh the preview.");
         }
         for item in items {
             let (id, clean) = map_item(item)?;
-            if let Some(&idx) = seen.get(&id) {
-                out[idx] = clean;
-            } else if out.len() >= MAX_ITEMS {
-                return Err("collection exceeds 50000 item cap");
-            } else {
-                seen.insert(id, out.len());
-                out.push(clean);
+            if !seen.insert(id) {
+                return Err("Duplicate result during pagination. Refresh the preview.");
             }
+            out.push(clean);
         }
         offset = offset.checked_add(items.len()).ok_or("offset overflow")?;
         if offset >= total {
@@ -117,7 +114,7 @@ fn req_id(o: &Map<String, Value>, k: &str) -> Result<u64, &'static str> {
 
 fn req_str<'a>(o: &'a Map<String, Value>, k: &str) -> Result<&'a str, &'static str> {
     match o.get(k).and_then(Value::as_str) {
-        Some(s) if !s.is_empty() && !s.contains('\0') => Ok(s),
+        Some(s) if !s.is_empty() && s.len() <= 4096 && !s.contains('\0') => Ok(s),
         _ => Err("invalid string"),
     }
 }
@@ -184,21 +181,20 @@ mod tests {
         let p = |id, n| json!({"id": id, "name": n, "description": "x"});
         let mut q = VecDeque::from([
             pg("projects", vec![p(1, "A"), p(2, "B")], 3, 0, 2),
-            pg("projects", vec![p(2, "B2"), p(3, "C")], 4, 2, 2),
+            pg("projects", vec![p(3, "C")], 3, 2, 2),
         ]);
         let mut urls = Vec::new();
         let rows = projects(&mut |u| pop(u, &mut urls, &mut q)).unwrap();
         assert_eq!(urls[0], "/projects.json?limit=100&offset=0");
         assert_eq!(urls[1], "/projects.json?limit=100&offset=2");
         assert!(rows.len() == 3 && rows[0] == json!({"id": 1, "name": "A"}));
-        assert_eq!(rows[1], json!({"id": 2, "name": "B2"}));
+        assert_eq!(rows[1], json!({"id": 2, "name": "B"}));
 
         let mut i2 = iss(11, 7);
         (i2["assigned_to"], i2["due_date"]) = (Value::Null, Value::Null);
         q = VecDeque::from([
-            pg("issues", vec![iss(10, 7)], 3, 0, 100),
-            pg("issues", vec![i2], 3, 1, 100),
-            pg("issues", vec![], 2, 2, 100),
+            pg("issues", vec![iss(10, 7)], 2, 0, 100),
+            pg("issues", vec![i2], 2, 1, 100),
         ]);
         urls.clear();
         let ts = Some("2026-04-18T09:30:00+03:00");
@@ -209,6 +205,17 @@ mod tests {
         assert_eq!(rows[0]["assigned_to"], json!({"name": "Ada"}));
         assert!(rows[1].get("assigned_to").is_none());
         assert_eq!(rows[1].get("due_date"), Some(&Value::Null));
+    }
+
+    #[test]
+    fn moving_results_cannot_publish_a_partial_page() {
+        for (second, total) in [(1, 2), (2, 3), (2, 1)] {
+            let mut q = VecDeque::from([
+                pg("issues", vec![iss(1, 7)], 2, 0, 1),
+                pg("issues", vec![iss(second, 7)], total, 1, 1),
+            ]);
+            assert!(issues(&mut |_| q.pop_front().ok_or("unexpected request"), 7, None).is_err());
+        }
     }
 
     #[test]

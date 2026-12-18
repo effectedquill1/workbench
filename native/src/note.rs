@@ -550,6 +550,9 @@ pub fn pane(initial: Option<PathBuf>) -> gtk::Box {
     let kind = label("Markdown", "selected-note");
     kind.set_hexpand(true);
     meta.append(&kind);
+    let issues = button("Issues", "notes-toggle");
+    issues.set_tooltip_text(Some("Browse imported Redmine issues offline"));
+    meta.append(&issues);
     let state = label("No note", "watch-state");
     state.add_css_class("idle");
     meta.append(&state);
@@ -603,7 +606,7 @@ pub fn pane(initial: Option<PathBuf>) -> gtk::Box {
     let empty = placeholder(
         "document-open-symbolic",
         "No note selected",
-        "Choose one Markdown file to follow it here. Workbench reads it and never writes to your vault.",
+        "Choose a Markdown file or open a saved Redmine issue. This pane is read only.",
     );
     empty.retry.set_visible(false);
     let problem = placeholder("dialog-warning-symbolic", "", "");
@@ -665,6 +668,17 @@ pub fn pane(initial: Option<PathBuf>) -> gtk::Box {
             }
         });
     }
+    let weak = Rc::downgrade(&watch);
+    issues.connect_clicked(move |button| {
+        let weak = weak.clone();
+        if let Some(parent) = button.root().and_downcast::<gtk::Window>() {
+            crate::redmine_window::browse(&parent, move |path| {
+                if let Some(watch) = weak.upgrade() {
+                    watch.select(path);
+                }
+            });
+        }
+    });
     if let Some(path) = initial {
         watch.select(path);
     }

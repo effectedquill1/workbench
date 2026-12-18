@@ -148,3 +148,5 @@ scrolledwindow, scrolledwindow > viewport { background: transparent; }
 .lab-scroll, .lab-scroll trough { background: #0f151d; box-shadow: none; border: none; }
 .lab-scroll slider { min-width: 5px; border-radius: 5px; background: #405064; }
 .lab-scroll slider:hover { background: #879bb1; }
+
+button.notes-toggle:disabled { opacity: 0.48; }

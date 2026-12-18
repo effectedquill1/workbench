@@ -20,6 +20,7 @@ mod lab;
 mod note;
 mod observe;
 mod pty;
+mod redmine_window;
 mod sandbox;
 use fixtures::{ISSUES, Issue};
 
@@ -440,6 +441,7 @@ fn build(app: &Application) {
     });
     head.append(&live);
     head.append(&lab::launcher(app));
+    head.append(&redmine_window::launcher(app));
     layout.append(&head);
 
     let body = row("workspace", 0);
