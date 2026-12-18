@@ -138,6 +138,20 @@ impl Issue {
     }
 }
 
+/// What the offline preview prints for one VTE commit while the user holds control.
+/// Nothing is executed. Escape sequences are dropped and control characters filtered,
+/// so pasted or typed input can never move the cursor, set a title or touch the clipboard.
+fn local_echo(data: &str) -> Option<String> {
+    if data.starts_with('\x1b') {
+        return None;
+    }
+    Some(match data {
+        "\r" | "\n" => format!("\r\n{GREY}Preview only · nothing executed{END}\r\n{PEACH}❯{END} "),
+        "\x7f" | "\x08" => "\x08 \x08".to_owned(),
+        _ => data.chars().filter(|c| !c.is_control()).collect(),
+    })
+}
+
 struct Desk {
     issue: Cell<usize>,
     sessions: [Cell<usize>; ISSUES.len()],
@@ -163,6 +177,14 @@ struct Desk {
     terminal: vte4::Terminal,
     pane: Pane,
     editor: sourceview5::View,
+    focus_view: Cell<bool>,
+    notes_open: Cell<bool>,
+    desk_split: Cell<i32>,
+    views: [Button; 2],
+    rail: gtk::Revealer,
+    split: gtk::Paned,
+    right: Pane,
+    notes_toggle: Button,
 }
 
 impl Desk {
@@ -313,6 +335,47 @@ impl Desk {
         }
         self.update_role();
     }
+
+    /// Desk shows issues, terminal and note. Focus gives the terminal the full width and
+    /// keeps the note as an optional drawer. Any view change revokes terminal input first.
+    fn set_view(self: &Rc<Self>, focus: bool) {
+        self.set_control(false);
+        if focus == self.focus_view.get() {
+            return;
+        }
+        if focus {
+            self.desk_split.set(self.split.position());
+        }
+        self.focus_view.set(focus);
+        for (i, b) in self.views.iter().enumerate() {
+            if (i == 1) == focus {
+                b.add_css_class("active")
+            } else {
+                b.remove_css_class("active")
+            }
+        }
+        self.rail.set_reveal_child(!focus);
+        self.notes_toggle.set_visible(focus);
+        self.apply_notes();
+    }
+
+    fn apply_notes(&self) {
+        let focus = self.focus_view.get();
+        let open = self.notes_open.get();
+        self.right.set_visible(!focus || open);
+        if open {
+            self.notes_toggle.add_css_class("active")
+        } else {
+            self.notes_toggle.remove_css_class("active")
+        }
+        if !focus {
+            self.split.set_position(self.desk_split.get());
+        } else if open {
+            // A narrower drawer than on Desk; observers never resize a live session.
+            self.split
+                .set_position((self.split.width() - 440).max(self.desk_split.get()));
+        }
+    }
 }
 
 fn build(app: &Application) {
@@ -326,17 +389,33 @@ fn build(app: &Application) {
     );
     let win = ApplicationWindow::builder()
         .application(app)
-        .title("Workbench 2 — Native preview")
+        .title("Workbench · Native preview")
         .default_width(1570)
         .default_height(944)
         .build();
+    win.add_css_class("workbench");
     let layout = Pane::new(Orientation::Vertical, 0);
     win.set_child(Some(&layout));
 
     let head = row("head", 12);
     head.append(&logo());
-    head.append(&label("Workbench 2", "brand"));
+    head.append(&label("Workbench", "brand"));
     head.append(&flexible(label(" /    Native preview", "sub")));
+    let switcher = row("views", 2);
+    let views = ["Desk", "Focus"].map(|name| {
+        let b = Button::with_label(name);
+        b.add_css_class("view");
+        b.set_focus_on_click(false);
+        switcher.append(&b);
+        b
+    });
+    views[0].add_css_class("active");
+    views[0].set_tooltip_text(Some("Issues, terminal and note"));
+    views[1].set_tooltip_text(Some("Terminal at full width. Notes on request."));
+    head.append(&switcher);
+    let spacer = label("", "sub");
+    spacer.set_hexpand(true);
+    head.append(&spacer);
     head.append(&icon("network-offline"));
     head.append(&label("Offline sample", "sub"));
     layout.append(&head);
@@ -407,7 +486,14 @@ fn build(app: &Application) {
     sidebar.append(&repo);
     let path = label("", "filepath");
     sidebar.append(&path);
-    body.append(&sidebar);
+    let rail = gtk::Revealer::builder()
+        .child(&sidebar)
+        .reveal_child(true)
+        .transition_type(gtk::RevealerTransitionType::SlideRight)
+        .transition_duration(220)
+        .build();
+    rail.add_css_class("rail");
+    body.append(&rail);
 
     let content = Pane::new(Orientation::Vertical, 0);
     content.add_css_class("content");
@@ -439,6 +525,13 @@ fn build(app: &Application) {
     h.append(&flexible(label("Herdr", "group")));
     let session_status = label("Working", "status");
     h.append(&session_status);
+    let notes_toggle = Button::with_label("Notes");
+    notes_toggle.add_css_class("notes-toggle");
+    notes_toggle.set_focus_on_click(false);
+    notes_toggle.set_valign(gtk::Align::Center);
+    notes_toggle.set_tooltip_text(Some("Show or hide the note drawer"));
+    notes_toggle.set_visible(false);
+    h.append(&notes_toggle);
     pane.append(&h);
     let tabrow = row("tabs", 5);
     let tabs = AGENTS
@@ -459,7 +552,7 @@ fn build(app: &Application) {
         "JetBrains Mono 11.5",
     )));
     terminal.set_cell_height_scale(1.16);
-    terminal.set_color_background(&gdk::RGBA::parse("#111821").unwrap());
+    terminal.set_color_background(&gdk::RGBA::parse("#0f151d").unwrap());
     terminal.set_color_foreground(&gdk::RGBA::parse("#f2f6fa").unwrap());
     terminal.set_color_cursor(Some(&gdk::RGBA::parse("#ffb484").unwrap()));
     terminal.set_audible_bell(false);
@@ -487,6 +580,7 @@ fn build(app: &Application) {
     let right = Pane::new(Orientation::Vertical, 0);
     right.set_overflow(gtk::Overflow::Hidden);
     right.add_css_class("card");
+    right.add_css_class("notes");
     right.set_size_request(285, -1);
     let notehead = row("bar", 10);
     notehead.add_css_class("notehead");
@@ -556,6 +650,37 @@ fn build(app: &Application) {
         terminal,
         pane,
         editor,
+        focus_view: Cell::new(false),
+        notes_open: Cell::new(false),
+        desk_split: Cell::new(731),
+        views,
+        rail,
+        split,
+        right,
+        notes_toggle,
+    });
+    for (i, b) in desk.views.iter().enumerate() {
+        let weak = Rc::downgrade(&desk);
+        b.connect_clicked(move |_| {
+            if let Some(d) = weak.upgrade() {
+                d.set_view(i == 1);
+            }
+        });
+    }
+    let weak = Rc::downgrade(&desk);
+    desk.notes_toggle.connect_clicked(move |_| {
+        if let Some(d) = weak.upgrade() {
+            d.set_control(false);
+            d.notes_open.set(!d.notes_open.get());
+            d.apply_notes();
+        }
+    });
+    // The split width changes while the rail slides. Settle the divider once it has finished.
+    let weak = Rc::downgrade(&desk);
+    desk.rail.connect_child_revealed_notify(move |_| {
+        if let Some(d) = weak.upgrade() {
+            d.apply_notes();
+        }
     });
     let weak = Rc::downgrade(&desk);
     desk.search.connect_changed(move |_| {
@@ -613,7 +738,14 @@ fn build(app: &Application) {
             && !d.editor.has_focus()
             && !d.search.has_css_class("filtering")
         {
-            d.search.grab_focus();
+            // Search lives on Desk. From Focus, return to Desk first.
+            d.set_view(false);
+            let weak = Rc::downgrade(&d);
+            glib::idle_add_local_once(move || {
+                if let Some(d) = weak.upgrade() {
+                    d.search.grab_focus();
+                }
+            });
             return glib::Propagation::Stop;
         }
         glib::Propagation::Proceed
@@ -642,7 +774,11 @@ fn build(app: &Application) {
             return glib::Propagation::Stop;
         }
         if matches!(key, gdk::Key::Up | gdk::Key::Down) {
-            let buttons: Vec<_> = d.issues.iter().filter(|b| b.get_visible()).collect();
+            let buttons: Vec<_> = d
+                .issues
+                .iter()
+                .filter(|b| b.get_visible() && b.is_mapped())
+                .collect();
             if buttons.is_empty() {
                 return glib::Propagation::Proceed;
             }
@@ -724,24 +860,18 @@ fn build(app: &Application) {
     let weak = Rc::downgrade(&desk);
     desk.terminal.connect_commit(move |term, data, _| {
         let Some(d) = weak.upgrade() else { return };
-        if !d.control.get() || !term.has_focus() || data.starts_with('\x1b') {
+        if !d.control.get() || !term.has_focus() {
             return;
         }
-        d.renew_timer();
-        match data {
-            "\r" | "\n" => term.feed(
-                format!("\r\n{GREY}Preview only · nothing executed{END}\r\n{PEACH}❯{END} ")
-                    .as_bytes(),
-            ),
-            "\x7f" | "\x08" => term.feed(b"\x08 \x08"),
-            _ => term.feed(
-                data.chars()
-                    .filter(|c| !c.is_control())
-                    .collect::<String>()
-                    .as_bytes(),
-            ),
+        if let Some(echo) = local_echo(data) {
+            d.renew_timer();
+            term.feed(echo.as_bytes());
         }
     });
+    // Reveal once on map. Without the class, or with animations off, panels simply appear.
+    if gtk::Settings::default().is_some_and(|s| s.is_gtk_enable_animations()) {
+        win.add_css_class("revealed");
+    }
     win.present();
     let initial = desk.clone();
     glib::idle_add_local_once(move || {
@@ -762,4 +892,58 @@ fn main() -> glib::ExitCode {
         .build();
     app.connect_activate(build);
     app.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn echo_drops_escape_sequences() {
+        assert_eq!(local_echo("\x1b[2J"), None);
+        assert_eq!(local_echo("\x1b]52;c;aGk=\x07"), None);
+        assert_eq!(local_echo("\x1b"), None);
+    }
+
+    #[test]
+    fn echo_filters_control_characters() {
+        assert_eq!(local_echo("ls\x07\x00 -l").as_deref(), Some("ls -l"));
+        assert_eq!(local_echo("a\tb").as_deref(), Some("ab"));
+    }
+
+    #[test]
+    fn echo_keeps_turkish_text() {
+        assert_eq!(
+            local_echo("Merhaba ğ ş ı İ").as_deref(),
+            Some("Merhaba ğ ş ı İ")
+        );
+    }
+
+    #[test]
+    fn enter_never_executes() {
+        let line = local_echo("\r").unwrap();
+        assert!(line.contains("nothing executed"));
+        assert_eq!(local_echo("\n"), local_echo("\r"));
+        assert_eq!(local_echo("\x7f").as_deref(), Some("\x08 \x08"));
+    }
+
+    #[test]
+    fn sample_screens_hide_the_cursor_and_use_crlf() {
+        for issue in &ISSUES {
+            for agent in 0..AGENTS.len() {
+                let screen = issue.screen(agent);
+                assert!(screen.starts_with("\x1b[2J\x1b[H\x1b[3J\x1b[?25l"));
+                assert!(!screen.replace("\r\n", "").contains('\n'));
+                assert!(!screen.contains("\x1b]"), "no OSC sequences in fixtures");
+            }
+        }
+    }
+
+    #[test]
+    fn stylesheet_embeds_the_wallpaper() {
+        let css = include_str!("style.css");
+        assert_eq!(css.matches("DUSK_BASE64").count(), 1);
+        assert!(css.contains("window.workbench"));
+        assert!(!css.contains("backdrop-filter"));
+    }
 }
