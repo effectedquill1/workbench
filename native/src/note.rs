@@ -21,29 +21,10 @@ use std::{
 const LIMIT: u64 = 1024 * 1024;
 /// Editors save in bursts (write, rename, attribute change). Reload once they settle.
 const SETTLE: Duration = Duration::from_millis(200);
-/// Linux open(2) flags for the read: O_NONBLOCK (0x800), so a FIFO swapped in after the
-/// checks cannot stall an I/O thread, and O_NOFOLLOW, so a link swapped in is not followed.
-/// No libc crate is linked, so these are the kernel's values for each listed architecture.
-/// Other targets open normally; the device and inode check still refuses a swap there.
-const OPEN_FLAGS: i32 = if !cfg!(target_os = "linux") {
-    0
-} else if cfg!(any(
-    target_arch = "x86_64",
-    target_arch = "x86",
-    target_arch = "riscv64",
-    target_arch = "s390x",
-    target_arch = "loongarch64"
-)) {
-    0x800 | 0x20000
-} else if cfg!(any(
-    target_arch = "aarch64",
-    target_arch = "arm",
-    target_arch = "powerpc64"
-)) {
-    0x800 | 0x8000
-} else {
-    0
-};
+
+// A FIFO or symlink swapped in between the check and open cannot stall the
+// worker or redirect it. Let libc supply the platform-specific constants.
+const OPEN_FLAGS: i32 = libc::O_NONBLOCK | libc::O_NOFOLLOW;
 
 #[derive(Debug, PartialEq)]
 enum NoteError {
@@ -778,9 +759,6 @@ mod tests {
 
     #[test]
     fn refuses_a_fifo_swapped_in_after_the_check_without_waiting() {
-        if OPEN_FLAGS == 0 {
-            return;
-        }
         let t = Temp::new("fifo");
         let note = t.file("note.md", b"checked");
         let checked = check(&note).unwrap();
@@ -811,12 +789,7 @@ mod tests {
         let checked = check(&note).unwrap();
         fs::remove_file(&note).unwrap();
         symlink(&other, &note).unwrap();
-        let refused = if OPEN_FLAGS == 0 {
-            NoteError::Swapped
-        } else {
-            NoteError::Link
-        };
-        assert_eq!(read_checked(&note, &checked), Err(refused));
+        assert_eq!(read_checked(&note, &checked), Err(NoteError::Link));
         fs::remove_file(&note).unwrap();
         fs::rename(&other, &note).unwrap();
         assert_eq!(read_checked(&note, &checked), Err(NoteError::Swapped));
