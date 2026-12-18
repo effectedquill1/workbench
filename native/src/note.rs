@@ -3,6 +3,7 @@
 //! It follows exactly one chosen file. The path is resolved once, when it is chosen;
 //! later reads never follow links. Reads run on the GIO I/O pool, and a generation
 //! counter drops results that arrive after a newer request. Nothing is written to disk.
+//! The pane says "Watching" only while GIO follows the file; otherwise it offers Retry.
 
 use gtk::{gio, glib, prelude::*};
 use sourceview5::prelude::*;
@@ -10,7 +11,7 @@ use std::{
     cell::{Cell, RefCell},
     fs,
     io::{self, Read},
-    os::unix::fs::MetadataExt,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     rc::Rc,
     time::Duration,
@@ -20,6 +21,29 @@ use std::{
 const LIMIT: u64 = 1024 * 1024;
 /// Editors save in bursts (write, rename, attribute change). Reload once they settle.
 const SETTLE: Duration = Duration::from_millis(200);
+/// Linux open(2) flags for the read: O_NONBLOCK (0x800), so a FIFO swapped in after the
+/// checks cannot stall an I/O thread, and O_NOFOLLOW, so a link swapped in is not followed.
+/// No libc crate is linked, so these are the kernel's values for each listed architecture.
+/// Other targets open normally; the device and inode check still refuses a swap there.
+const OPEN_FLAGS: i32 = if !cfg!(target_os = "linux") {
+    0
+} else if cfg!(any(
+    target_arch = "x86_64",
+    target_arch = "x86",
+    target_arch = "riscv64",
+    target_arch = "s390x",
+    target_arch = "loongarch64"
+)) {
+    0x800 | 0x20000
+} else if cfg!(any(
+    target_arch = "aarch64",
+    target_arch = "arm",
+    target_arch = "powerpc64"
+)) {
+    0x800 | 0x8000
+} else {
+    0
+};
 
 #[derive(Debug, PartialEq)]
 enum NoteError {
@@ -30,8 +54,12 @@ enum NoteError {
     NotFile,
     TooLarge(u64),
     NotUtf8,
+    /// Valid UTF-8 can still hold NUL, which GTK refuses to show.
+    Nul,
     Swapped,
     Unreadable(io::ErrorKind),
+    /// The note loaded, but GIO could not watch it for changes.
+    Unwatched,
 }
 
 impl NoteError {
@@ -44,17 +72,24 @@ impl NoteError {
             Self::NotFile => "Not a regular file",
             Self::TooLarge(_) => "Note too large",
             Self::NotUtf8 => "Not UTF-8 text",
+            Self::Nul => "Not plain text",
             Self::Swapped => "File changed while opening",
             Self::Unreadable(_) => "Note unreadable",
+            Self::Unwatched => "Not watching",
         }
     }
 
-    fn detail(&self) -> String {
+    /// `watching` says whether a monitor follows the file, so no message promises an
+    /// automatic reload that will not happen.
+    fn detail(&self, watching: bool) -> String {
         match self {
             Self::NotMarkdown => "Choose a file ending in .md or .markdown.".into(),
             Self::NotLocal => "Only files on this computer can be watched.".into(),
-            Self::Missing => {
+            Self::Missing if watching => {
                 "It was moved or deleted. Workbench shows it again when it returns.".into()
+            }
+            Self::Missing => {
+                "It was moved or deleted. Workbench is not watching for it to return.".into()
             }
             Self::Link => {
                 "The note, or a folder above it, was replaced by a link. Choose the note again to follow it."
@@ -67,11 +102,24 @@ impl NoteError {
                 LIMIT / 1024
             ),
             Self::NotUtf8 => "The file contains bytes that are not valid UTF-8.".into(),
+            Self::Nul => "The file contains NUL bytes, which text notes do not use.".into(),
             Self::Swapped => {
                 "The file was replaced during the read. Retry to load the new version.".into()
             }
             Self::Unreadable(kind) => format!("The file could not be read ({kind})."),
+            Self::Unwatched => {
+                "Changes saved elsewhere will not appear here. Retry to start watching.".into()
+            }
         }
+    }
+}
+
+/// The state shown beside a loaded note: "Watching" only while a monitor follows it.
+fn loaded_state(watching: bool) -> (&'static str, &'static str) {
+    if watching {
+        ("Watching", "working")
+    } else {
+        (NoteError::Unwatched.title(), "attention")
     }
 }
 
@@ -117,6 +165,11 @@ fn pin(path: &Path) -> Result<PathBuf, NoteError> {
 /// it. The handle that is read must be the same regular file that was checked, so a swap
 /// between the check and the open fails.
 fn load(path: &Path) -> Result<String, NoteError> {
+    let checked = check(path)?;
+    read_checked(path, &checked)
+}
+
+fn check(path: &Path) -> Result<fs::Metadata, NoteError> {
     let checked = fs::symlink_metadata(path).map_err(from_io)?;
     if checked.file_type().is_symlink() {
         return Err(NoteError::Link);
@@ -131,7 +184,21 @@ fn load(path: &Path) -> Result<String, NoteError> {
     if checked.len() > LIMIT {
         return Err(NoteError::TooLarge(checked.len()));
     }
-    let file = fs::File::open(path).map_err(from_io)?;
+    Ok(checked)
+}
+
+/// Read the file that `check` accepted. Anything swapped in since (a link, a FIFO or
+/// another file) is refused before a byte is read, and opening it does not wait.
+fn read_checked(path: &Path, checked: &fs::Metadata) -> Result<String, NoteError> {
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(OPEN_FLAGS)
+        .open(path)
+        .map_err(|e| match fs::symlink_metadata(path) {
+            // O_NOFOLLOW refused a link that appeared after the check.
+            Ok(now) if now.file_type().is_symlink() => NoteError::Link,
+            _ => from_io(e),
+        })?;
     let opened = file.metadata().map_err(from_io)?;
     if !opened.is_file() || opened.dev() != checked.dev() || opened.ino() != checked.ino() {
         return Err(NoteError::Swapped);
@@ -144,6 +211,10 @@ fn load(path: &Path) -> Result<String, NoteError> {
         return Err(NoteError::TooLarge(bytes.len() as u64));
     }
     let text = String::from_utf8(bytes).map_err(|_| NoteError::NotUtf8)?;
+    // GTK validates text with g_utf8_validate, which rejects NUL; refuse it here instead.
+    if text.contains('\0') {
+        return Err(NoteError::Nul);
+    }
     Ok(text
         .strip_prefix('\u{feff}')
         .map(str::to_owned)
@@ -257,6 +328,13 @@ impl Watch {
         self.state.set_css_classes(&["watch-state", class]);
     }
 
+    fn watching(&self) -> bool {
+        self.monitor
+            .borrow()
+            .as_ref()
+            .is_some_and(|monitor| !monitor.is_cancelled())
+    }
+
     fn choose(self: &Rc<Self>) {
         let filter = gtk::FileFilter::new();
         filter.set_name(Some("Markdown notes"));
@@ -316,19 +394,38 @@ impl Watch {
         self.filename.set_tooltip_text(path.to_str());
         self.buffer.set_text("");
         self.has_text.set(false);
-        let file = gio::File::for_path(&path);
         *self.path.borrow_mut() = Some(path);
-        match file.monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
-            Ok(monitor) => {
-                let weak = Rc::downgrade(self);
-                monitor.connect_changed(move |_, _, _, _| {
-                    if let Some(watch) = weak.upgrade() {
-                        watch.schedule();
-                    }
-                });
-                *self.monitor.borrow_mut() = Some(monitor);
+        self.start_monitor();
+        self.reload();
+    }
+
+    /// Follow saves to the pinned file. If GIO refuses, no monitor is kept, and the pane
+    /// says "Not watching" with Retry instead of claiming to follow changes.
+    fn start_monitor(self: &Rc<Self>) {
+        if let Some(old) = self.monitor.take() {
+            old.cancel();
+        }
+        let Some(path) = self.path.borrow().clone() else {
+            return;
+        };
+        let Ok(monitor) = gio::File::for_path(&path)
+            .monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+        else {
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        monitor.connect_changed(move |_, _, _, _| {
+            if let Some(watch) = weak.upgrade() {
+                watch.schedule();
             }
-            Err(_) => self.set_state("Not watching", "attention"),
+        });
+        *self.monitor.borrow_mut() = Some(monitor);
+    }
+
+    /// Retry the watch as well as the read, so a watch that failed to start can recover.
+    fn retry(self: &Rc<Self>) {
+        if !self.watching() {
+            self.start_monitor();
         }
         self.reload();
     }
@@ -381,32 +478,54 @@ impl Watch {
             glib::idle_add_local_once(move || scroll.set_value(position));
         }
         self.has_text.set(true);
-        self.banner.set_visible(false);
         self.stack.set_visible_child_name("note");
-        self.set_state("Watching", "working");
+        let watching = self.watching();
+        let (state, class) = loaded_state(watching);
+        self.set_state(state, class);
         let time = glib::DateTime::now_local()
             .and_then(|now| now.format("%H:%M:%S"))
             .map(|t| t.to_string())
             .unwrap_or_default();
-        self.footer
-            .set_label(&format!("Read only    ·    Updated {time}"));
+        if watching {
+            self.banner.set_visible(false);
+            self.footer
+                .set_label(&format!("Read only    ·    Updated {time}"));
+        } else {
+            // The text is current, but saves made elsewhere will not reach it.
+            self.show_banner(&NoteError::Unwatched, false);
+            self.footer
+                .set_label(&format!("Read only    ·    Loaded {time}, not watching"));
+        }
+    }
+
+    fn show_banner(&self, error: &NoteError, watching: bool) {
+        self.banner_title.set_label(error.title());
+        self.banner_detail.set_label(&error.detail(watching));
+        self.banner.set_visible(true);
     }
 
     fn show_problem(&self, error: NoteError) {
+        let watching = self.watching();
         self.set_state(error.title(), "attention");
         if self.has_text.get() {
-            self.banner_title.set_label(error.title());
-            self.banner_detail.set_label(&error.detail());
-            self.banner.set_visible(true);
+            self.show_banner(&error, watching);
             self.stack.set_visible_child_name("note");
-            self.footer
-                .set_label("Read only    ·    Showing the last copy that loaded");
+            self.footer.set_label(if watching {
+                "Read only    ·    Showing the last copy that loaded"
+            } else {
+                "Read only    ·    Showing the last copy, not watching"
+            });
         } else {
+            let pinned = self.path.borrow().is_some();
             self.problem.title.set_label(error.title());
-            self.problem.detail.set_label(&error.detail());
-            self.problem.retry.set_visible(self.path.borrow().is_some());
+            self.problem.detail.set_label(&error.detail(watching));
+            self.problem.retry.set_visible(pinned);
             self.stack.set_visible_child_name("problem");
-            self.footer.set_label("Read only    ·    Nothing loaded");
+            self.footer.set_label(if pinned && !watching {
+                "Read only    ·    Nothing loaded, not watching"
+            } else {
+                "Read only    ·    Nothing loaded"
+            });
         }
     }
 
@@ -561,7 +680,7 @@ pub fn pane(initial: Option<PathBuf>) -> gtk::Box {
         let weak = Rc::downgrade(&watch);
         b.connect_clicked(move |_| {
             if let Some(watch) = weak.upgrade() {
-                watch.reload();
+                watch.retry();
             }
         });
     }
@@ -581,7 +700,11 @@ pub fn pane(initial: Option<PathBuf>) -> gtk::Box {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::{
+        os::unix::fs::{PermissionsExt, symlink},
+        process::Command,
+        sync::mpsc,
+    };
 
     struct Temp(PathBuf);
 
@@ -640,6 +763,75 @@ mod tests {
         assert_eq!(load(&exact).unwrap().len(), LIMIT as usize);
         let binary = t.file("binary.md", &[b'#', b' ', 0xff, 0xfe, b'\n']);
         assert_eq!(load(&binary), Err(NoteError::NotUtf8));
+    }
+
+    #[test]
+    fn refuses_valid_utf8_with_nul_before_gtk() {
+        let t = Temp::new("nul");
+        let bytes = "# Başlık\0hidden\n".as_bytes();
+        assert!(std::str::from_utf8(bytes).is_ok());
+        let note = t.file("nul.md", bytes);
+        assert_eq!(load(&note), Err(NoteError::Nul));
+        let trailing = t.file("trailing.md", b"\xef\xbb\xbf# Title\n\0");
+        assert_eq!(load(&trailing), Err(NoteError::Nul));
+    }
+
+    #[test]
+    fn refuses_a_fifo_swapped_in_after_the_check_without_waiting() {
+        if OPEN_FLAGS == 0 {
+            return;
+        }
+        let t = Temp::new("fifo");
+        let note = t.file("note.md", b"checked");
+        let checked = check(&note).unwrap();
+        fs::remove_file(&note).unwrap();
+        if !Command::new("mkfifo")
+            .arg(&note)
+            .status()
+            .is_ok_and(|status| status.success())
+        {
+            return;
+        }
+        // Nothing ever writes to the FIFO, so a blocking open would never return.
+        let (send, receive) = mpsc::channel();
+        let path = note.clone();
+        std::thread::spawn(move || send.send(read_checked(&path, &checked)));
+        assert_eq!(
+            receive.recv_timeout(Duration::from_secs(5)),
+            Ok(Err(NoteError::Swapped))
+        );
+        assert_eq!(load(&note), Err(NoteError::NotFile));
+    }
+
+    #[test]
+    fn refuses_a_link_or_file_swapped_in_after_the_check() {
+        let t = Temp::new("late-swap");
+        let note = t.file("note.md", b"checked");
+        let other = t.file("other.md", b"elsewhere");
+        let checked = check(&note).unwrap();
+        fs::remove_file(&note).unwrap();
+        symlink(&other, &note).unwrap();
+        let refused = if OPEN_FLAGS == 0 {
+            NoteError::Swapped
+        } else {
+            NoteError::Link
+        };
+        assert_eq!(read_checked(&note, &checked), Err(refused));
+        fs::remove_file(&note).unwrap();
+        fs::rename(&other, &note).unwrap();
+        assert_eq!(read_checked(&note, &checked), Err(NoteError::Swapped));
+    }
+
+    #[test]
+    fn says_watching_only_while_a_monitor_follows_the_note() {
+        assert_eq!(loaded_state(true), ("Watching", "working"));
+        let (state, class) = loaded_state(false);
+        assert_eq!(class, "attention");
+        assert!(!state.eq_ignore_ascii_case("watching"));
+        assert!(NoteError::Unwatched.detail(false).contains("Retry"));
+        // Without a monitor, a missing note is not promised to come back by itself.
+        assert!(NoteError::Missing.detail(true).contains("shows it again"));
+        assert!(!NoteError::Missing.detail(false).contains("shows it again"));
     }
 
     #[test]
@@ -714,15 +906,20 @@ mod tests {
             NoteError::NotFile,
             NoteError::TooLarge(3 * 1024 * 1024),
             NoteError::NotUtf8,
+            NoteError::Nul,
             NoteError::Swapped,
             NoteError::Unreadable(io::ErrorKind::PermissionDenied),
+            NoteError::Unwatched,
         ] {
             assert!(!error.title().is_empty());
-            assert!(error.detail().ends_with('.') || error.detail().ends_with(')'));
+            for watching in [true, false] {
+                let detail = error.detail(watching);
+                assert!(detail.ends_with('.') || detail.ends_with(')'));
+            }
         }
         assert!(
             NoteError::TooLarge(3 * 1024 * 1024)
-                .detail()
+                .detail(true)
                 .contains("3072 KiB")
         );
     }
