@@ -1,0 +1,84 @@
+.issue-filter {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+  color: #d7dfeb;
+}
+#rail .issue-filter {
+  grid-column: 1 / -1;
+  margin: 7px 3px 0;
+}
+#rail .issue-filter + #railBody > .group:first-child {
+  margin-top: 16px;
+}
+#modalBody .issue-filter {
+  margin-top: 16px;
+  max-width: 290px;
+}
+.issue-filter-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.issue-filter svg {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.45;
+  fill: none;
+  pointer-events: none;
+}
+.issue-filter-field svg {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.issue-filter-field svg:first-child { left: 10px; }
+.issue-filter-field svg:last-child { right: 9px; }
+.issue-filter select {
+  display: block;
+  width: 100%;
+  min-height: 35px;
+  font-size: 14px;
+  cursor: pointer;
+  appearance: none;
+  padding: 5px 26px 5px 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #10172066;
+  text-overflow: ellipsis;
+}
+.issue-filter option {
+  color: var(--ink);
+  background: var(--panel);
+}
+.issue-filter button {
+  background: #10172066;
+  padding: 0;
+  width: 35px;
+  height: 35px;
+}
+.issue-filter.is-filtered { color: var(--mint); }
+.issue-filter.is-filtered select {
+  background: #8fe6ce12;
+  border-color: #8fe6ce55;
+}
+@media (hover: hover) and (pointer: fine) {
+  .issue-filter select:hover,
+  .issue-filter button:hover { background-color: #ffffff14; }
+}
+@media (min-width: 941px) and (max-width: 1330px) {
+  #rail .issue-filter select { padding-inline: 28px 23px; font-size: 13px; }
+  #rail .issue-filter-field svg:first-child { left: 7px; }
+  #rail .issue-filter-field svg:last-child { right: 6px; }
+}
+@media (max-width: 940px) {
+  #rail .issue-filter { margin-top: 0; }
+  .issue-filter button { height: 44px; width: 44px; }
+  .issue-filter select { min-height: 44px; font-size: 16px; }
+}
+@media (forced-colors: active) {
+  .issue-filter select { appearance: auto; padding-inline: 8px; }
+  .issue-filter-field svg { display: none; }
+}

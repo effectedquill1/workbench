@@ -3,6 +3,9 @@ const $=sel=>document.querySelector(sel);
 const pick=(sel,fn)=>document.querySelectorAll(sel).forEach(fn);
 const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const paths={
+ float:'M9 3h12v12H9z M15 18v3H3V9h3',
+ chart:'M3 3v18h18 M7 15l4-5 3 3 6-8',
+ settings:'M4 6h8m4 0h4M4 12h3m4 0h9M4 18h10m4 0h2M12 4h4v4h-4zM7 10h4v4H7zM14 16h4v4h-4z',
  desk:'M3 4h18v16H3zM9 4v16m7-16v16',
  focus:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M9 12h6m-3-3v6',
  map:'M8 7l8 4M8 17l8-4M8 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -57,11 +60,15 @@ function toast(msg){
  const el=$('#toast');el.textContent=msg;el.hidden=false;clearTimeout(notice);notice=setTimeout(()=>el.hidden=true,3000);
 }
 function select(i,agent){
- release();state.issue=i;state.last[issue().p]=i;
+ release();dockTerminal();state.issue=i;state.last[issue().p]=i;
  if(agent!==undefined)memo().agent=agent;
  state.view=0;state.query='';$('#query').value='';render();
 }
-function changeView(j){release();state.view=j;state.drawer=false;render()}
+function changeView(j){
+ const before=state.view;
+ release();dockTerminal();state.view=j;state.drawer=false;render();
+ if(j!==before)revealPanel(j===2?$('#map'):$('#slots'));
+}
 // Resize only the sample layout. Never resize or send input to another application.
 const divider = $('#divider');
 const defaults=[63,68],widths=[...defaults];let split=defaults[0];
@@ -92,7 +99,7 @@ divider.onkeydown=e=>{
  if(request!==undefined){e.preventDefault();resizeSplit(request)}
 };
 function refreshSplit(){
- const enabled=window.innerWidth>940 && state.view!==2 && !$('#notes').hidden;
+ const enabled=!document.body.classList.contains('detached')&&window.innerWidth>940 && state.view!==2 && !$('#notes').hidden;
  divider.hidden=!enabled;
  if(enabled)resizeSplit(widths[state.view]);
 }
@@ -100,7 +107,7 @@ window.addEventListener('resize',refreshSplit);
 
 function chooseIssue(i,agent){
  select(i,agent);
- const target=window.innerWidth<=940?$('#main'):$('[data-case="'+i+'"]');
+ const target=window.innerWidth<=940?$('#main'):$('[data-case="'+i+'"]')||$('#main');
  target.focus();
 }
 function resetQuery(){state.query='';$('#query').value='';rail();$('#query').focus()}
@@ -125,7 +132,7 @@ $('#railBody').onkeydown=e=>{
 };
 function exportNote(){
  const t=issue(),m=memo();
- const lines=m.kind?['# '+t.title,'','Redmine #'+t.id,'Project · '+projects[t.p],'Status · In progress']:
+ const lines=m.kind?['# '+t.title,'','Redmine #'+t.id,'Project · '+projects[t.p],'Status · '+redmineStatus(t)]:
  ['# '+t.title,'',t.summary,'','## Test checklist',...[t.first,t.last].map((v,j)=>'- ['+(m.checks[j]?'x':' ')+'] '+v),'','## Working notes',m.text];
  const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/markdown'}));
@@ -136,25 +143,29 @@ function exportNote(){
 $('#exportNote').onclick=exportNote;
 
 const session=(t)=>{const a=memory.get(t.id).agent;return {a,status:a===t.a?t.status:'Idle'}};
+issueFilterBar($('#railFilters'),rail);
 function rail(){
  const q=state.query.trim().toLowerCase(),same=(...s)=>s.join(' ').toLowerCase().includes(q);
  const p=issue().p;
- const folders=projects.map((name,j)=>!same(name)?'':'<button data-p="'+j+'" '+pressed(j===p)+'>'+icon('folder')+name+space+'<span class="count">'+cases.filter(c=>c.p===j).length+'</span></button>').join('');
+ const folders=projects.map((name,j)=>!same(name)?'':'<button data-p="'+j+'" '+pressed(j===p)+'>'+icon('folder')+name+space+'<span class="count">'+cases.filter(c=>c.p===j&&issueMatches(c)).length+'</span></button>').join('');
  const rows=cases.map((t,i)=>{
+  if(!issueMatches(t))return '';
   if(q?!same(t.title,projects[t.p],'#'+t.id,session(t).status):t.p!==p)return '';
   const {status}=session(t);
   return '<button data-case="'+i+'" class="ticket" '+pressed(i===state.issue)+'><span><small class="row">#'+t.id+space+mark(status,13)+'<span>'+status+'</span></small>'+t.title+(q?'<span class="matchProject">'+projects[t.p]+'</span>':'')+'</span></button>';
  }).join('');
- $('#railBody').innerHTML=(folders?'<div class="group">Projects</div><div class="railSet">'+folders+'</div>':'')+'<div class="group">'+(q?'Search results':'My open issues')+'</div><div class="railSet">'+(rows||'<div class="empty">'+icon('search','muted',24)+'<strong>No matching issues</strong><small>Try a project or issue number.</small><button id="clearQuery">Clear search</button></div>')+'</div>';
- if(!rows)$('#clearQuery').onclick=resetQuery;
+ $('#railBody').innerHTML=(folders?'<div class="group">Projects</div><div class="railSet">'+folders+'</div>':'')+'<div class="group">'+(q?'Search results':'Issues')+'</div><div class="railSet">'+(rows||'<div class="empty">'+icon('search','muted',24)+'<strong>No matching issues</strong><small>Try a project or issue number.</small><button id="clearQuery">Clear search</button></div>')+'</div>';
+ if(!rows)$('#clearQuery').onclick=()=>{clearIssueFilter();resetQuery()};
  const n=document.querySelectorAll('.ticket').length;
  $('#searchStatus').textContent=n+' issue'+(n===1?'':'s')+(q?' found':'');
- pick('[data-p]',b=>b.onclick=()=>{select(state.last[b.dataset.p]);$('[data-p="'+b.dataset.p+'"]').focus()});
+ pick('[data-p]',b=>b.onclick=()=>{const target=state.last[b.dataset.p];
+ const first=cases.findIndex(t=>t.p===+b.dataset.p&&issueMatches(t));
+ select(issueMatches(cases[target])||first<0?target:first);$('[data-p="'+b.dataset.p+'"]').focus()});
  pick('[data-case]',b=>b.onclick=()=>chooseIssue(+b.dataset.case));
 }
 function render(){
  const t=issue(),m=memo(),v=state.view;
- document.body.className=['desk','focus','map'][v]+(state.drawer?' drawer':'');
+ document.body.className=['desk','focus','map'][v]+($('.terminal').classList.contains('floating')?' detached':'')+(state.drawer?' drawer':'');
  const waiting=cases.filter(c=>session(c).status==='Needs you').length;
  if(!$('#nav').children.length){
   $('#nav').innerHTML=views.map((name,j)=>'<button>'+icon(name.toLowerCase())+(j===2?'Agent map<span id="waitingCount"></span>':name)+'</button>').join('');
@@ -163,6 +174,7 @@ function render(){
  pick('#nav button',(b,j)=>b.setAttribute('aria-pressed',String(j===v)));
  $('#waitingCount').textContent=waiting;
  $('#waitingCount').setAttribute('aria-label',waiting+' need attention');
+ $('.machines').hidden=v!==2;
  $('#slots').hidden=v===2;$('#map').hidden=v!==2;
  $('#noteToggle').hidden=v!==1||state.drawer;$('#hideNotes').hidden=v!==1;
  $('#notes').hidden=v===1&&!state.drawer;
@@ -174,10 +186,11 @@ function render(){
  $('#issueHeader').innerHTML=v===2?'<div class="row crumb">'+icon('map')+'Herdr · Sample sessions</div><h1>'+summary+'</h1>':'<div class="row crumb">'+projects[t.p]+' <span class="muted">/</span> <span class="mono">#'+t.id+'</span></div><h1>'+t.title+'</h1>';
  $('#status').innerHTML=icon('term')+'#'+t.id+'<span class="sep">/</span>'+agents[m.agent]+'<span class="contextFile"> · '+t.id+'.md</span>';
  if(v===2){graph();return}
+ disconnectOrbit?.();
  $('#paneLabel').innerHTML=icon('branch','',14)+'<span>~/Projects/'+slug(t.p)+'</span>';
  if(!$('#sessions').children.length){
   $('#sessions').innerHTML=agents.map(a=>'<button></button>').join('');
-  pick('#sessions button',(b,j)=>b.onclick=()=>{release();memo().agent=j;render()});
+  pick('#sessions button',(b,j)=>b.onclick=()=>{release();memo().agent=j;render();revealPanel($('#transcript'))});
  }
  pick('#sessions button',(b,j)=>{
   b.setAttribute('aria-pressed',String(j===m.agent));
@@ -252,7 +265,7 @@ function notes(){
  const path='<div class="row mono lilac" style="font-size:12px">'+icon('file','',15)+(m.kind?'Generated':'Notes')+'/Issues/'+t.id+'.md</div>';
  const heading='<h2>'+t.title+'</h2>';
  if(m.kind===1){
-  area.innerHTML=path+heading+'<p>Project · '+projects[t.p]+'<br>Issue · #'+t.id+'<br>Status · In progress</p><h3>Generated file</h3><blockquote>The sync service owns this summary. Your edits belong in My note.</blockquote><h3>Source</h3><p class="lilac mono">Redmine / issues / '+t.id+'</p>';
+  area.innerHTML=path+heading+'<p>Project · '+projects[t.p]+'<br>Issue · #'+t.id+'<br>Status · '+redmineDetails(t)+'<br>Last sync · sample snapshot</p><h3>Generated file</h3><blockquote>The sync service owns this summary. Your edits belong in My note.</blockquote><h3>Source</h3><p class="lilac mono">Redmine / issues / '+t.id+'</p>';
  }else if(edit){
   area.innerHTML=path+'<label for="editor">Working notes · Markdown</label><textarea spellcheck="false" id="editor" placeholder="Add your own notes"></textarea><small>Draft stays with #'+t.id+' until reload.</small>';
   $('#editor').value=m.text;
@@ -265,6 +278,18 @@ function notes(){
  area.scrollTop=0;
  $('#noteStatus').textContent=m.kind?'Read only':'Draft in memory';
 }
+function openSession(i,withNote=false) {
+ state.issue=i;state.last[issue().p]=i;
+ $('#query').value='';state.query='';
+ clearIssueFilter();
+ changeView(1);
+ if(withNote){
+   memo().kind=0;
+   $('#noteToggle').click();
+   $('#notes').scrollIntoView({block:'nearest'});
+ }else $('#expand').focus({preventScroll:true});
+}
+let disconnectOrbit;
 function graph(){
  const priority=['Needs you','Working','Idle'];
  const items=cases.map((t,i)=>({...t,...session(t),i})).sort((a,b)=>priority.indexOf(a.status)-priority.indexOf(b.status));
@@ -278,6 +303,8 @@ function graph(){
   if(!list.length)return '';
   return '<div class="group">'+mark(s)+s+' · '+list.length+'</div>'+list.map(t=>'<button data-link="'+t.i+'"><span>'+t.title+'<small>'+agents[t.a]+' · #'+t.id+'</small></span>'+icon('right','muted',14)+'</button>').join('');
  }).join('');
+ disconnectOrbit?.();
+ disconnectOrbit=setupOrbit(items);
  function trace(i){
   pick('[data-link]',b=>b.classList.toggle('traced',b.dataset.link===i));
  }
@@ -286,10 +313,7 @@ function graph(){
   b.dataset.status=session(cases[i]).status;
   b.onpointerenter=b.onfocus=()=>trace(b.dataset.link);
   b.onpointerleave=b.onblur=()=>trace('');
-  b.onclick=()=>{
-   state.issue=i; state.last[issue().p]=i; state.query='';$('#query').value='';
-   changeView(1);$('#expand').focus();
-  };
+  if(!b.classList.contains('orb'))b.onclick=()=>openSession(i);
  });
 }
 
@@ -305,12 +329,12 @@ const phases=[
 ];
 const modal=$('#modal');
 function openReview(j=0){
- release();modal.classList.remove('syncView');$('#modalHeading').textContent='Design review';
+ release();modal.className='';$('#modalHeading').textContent='Design review';
  $('#modalNav').hidden=false;
  $('#modalNav').innerHTML=['Build phases','Design pattern','Feedback'].map((s,i)=>'<button '+pressed(i===j)+'>'+s+'</button>').join('');
  pick('#modalNav button',(b,i)=>b.onclick=()=>openReview(i));
  const el=$('#modalBody');el.scrollTop=0;
- if(j===0)el.innerHTML='<p>Six phases agreed with Claude Code. Only the first phase is built. The review uses invented projects and sessions.</p>'+phases.map(([title,description,test],i)=>'<div class="phase"><span class="index">0'+(i+1)+'</span><div><h3>'+title+'</h3><p>'+description+'</p><small class="'+(i===0?'mint':'')+'">'+test+'</small></div></div>').join('');
+ if(j===0)el.innerHTML='<p>Development roadmap. This preview covers the design phase. The review uses invented projects and sessions.</p>'+phases.map(([title,description,test],i)=>'<div class="phase"><span class="index">0'+(i+1)+'</span><div><h3>'+title+'</h3><p>'+description+'</p><small class="'+(i===0?'mint':'')+'">'+test+'</small></div></div>').join('');
  if(j===1)el.innerHTML='<h3>One issue, three views</h3><p>Desk shows the whole task. Focus gives the terminal more room. Map lets you jump to another session. The footer keeps the selected issue, agent and file in view.</p><article><h3 class="row mint">'+icon('eye')+'Observe by default</h3><p>Opening a pane never sends keys. Select Take control to try a local echo. Nothing is sent to a shell.</p></article><article style="border-color:#ffbd7777"><h3 class="row" style="color:var(--amber)">'+icon('keyboard')+'Amber means typing</h3><p>Release with Shift+Esc, the Release button or by leaving the terminal. Control expires after one minute of inactivity. There is no input queue.</p></article><article><h3 class="row lilac">'+icon('note')+'Separate your notes from imports</h3><p>My note is editable. The Redmine summary is generated and read only. Sync never owns your working notes.</p></article><h3>Under the hood</h3><p>One state model controls all views. Connectors for Herdr, the vault and Redmine can use fixtures or real data. A separate background service would run sync after you close the desktop window.</p>';
  if(j===2)feedback();
  if(!modal.open)modal.showModal();else $('#modalNav button[aria-pressed=true]').focus();
@@ -326,20 +350,37 @@ function feedback(){
  $('#save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([summary()],{type:'text/markdown'}));a.download='workbench-feedback.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);$('#saved').textContent='Download requested. Your review stays local.'};
 }
 function syncPreview(){
- release();modal.classList.add('syncView');$('#modalHeading').textContent='Redmine sync preview';$('#modalNav').hidden=true;
- $('#modalBody').innerHTML='<p>Example import into the Obsidian vault. Select projects to see which files the background service would create. This preview never connects to a server.</p>'+projects.map((name,j)=>'<div class="line"><label class="row"><input class="import" type="checkbox" '+(state.import[j]?'checked':'')+'>'+name+space+'<small>'+cases.filter(t=>t.p===j).length+' open issues</small></label></div>').join('')+'<article id="dryRun"></article><div class="row"><label class="row"><input id="offline" type="checkbox" '+(state.offline?'checked':'')+'>Simulate offline</label>'+space+'<button class="primary" id="syncDone">Done</button></div>';
+ release();modal.className='syncView';$('#modalHeading').textContent='Redmine sync preview';$('#modalNav').hidden=true;
+ $('#modalBody').innerHTML='<p>Example import into the Obsidian vault. Select projects to see which files the background service would create. This preview never connects to a server.</p><div id="syncFilters"></div>'+projects.map((name,j)=>'<div class="line"><label class="row"><input class="import" type="checkbox" '+(state.import[j]?'checked':'')+'>'+name+space+'<small class="syncCount"></small></label></div>').join('')+'<article id="dryRun"></article><div class="row"><label class="row"><input id="offline" type="checkbox" '+(state.offline?'checked':'')+'>Simulate offline</label>'+space+'<button class="primary" id="syncDone">Done</button></div>';
  if(!modal.open)modal.showModal();
  function update(){
-  const included=projects.filter((_,i)=>state.import[i]),issues=cases.filter(t=>state.import[t.p]),n=included.length;
+  pick('.syncCount',(el,j)=>{
+   const count=cases.filter(t=>t.p===j&&syncMatches(t)).length;
+   el.textContent=count+' issue'+(count===1?'':'s');
+  });
+  const included=projects.filter((_,i)=>state.import[i]),issues=cases.filter(t=>state.import[t.p]&&syncMatches(t)),n=included.length;
   const list=n?['Index.md',...projects.map((_,i)=>state.import[i]?'Projects/'+(42+i)+'.md':'').filter(Boolean),...issues.map(t=>'Issues/'+t.id+'.md')].join('\n'):'';
   $('#dryRun').innerHTML=state.offline?'<h3 class="rose">Server unavailable</h3><p>Keep the last successful snapshot. No files change. The timer would try again in five minutes.</p>':'<h3 class="mint">'+(n?1+n+issues.length:0)+' generated files · 0 personal notes changed</h3><p>Redmine/work/Generated/</p><span class="code">'+(list||'Choose a project to preview the import.')+'</span>';
  }
+ issueSyncFilter($('#syncFilters'),update);
  pick('.import',(b,j)=>b.onchange=()=>{state.import[j]=b.checked;update()});
  $('#offline').onchange=e=>{state.offline=e.target.checked;update()};
  $('#syncDone').onclick=()=>modal.close();update();
 }
 $('#previewSync').onclick=$('#syncBtn').onclick=syncPreview;
 $('#reviewBtn').onclick=$('#phasesBtn').onclick=()=>openReview();
+function showTool(kind,heading,build){
+ release();
+ modal.className=kind;
+ $('#modalNav').hidden=true;
+ $('#modalHeading').textContent=heading;
+ $('#modalBody').replaceChildren();
+ build($('#modalBody'));
+ $('#modalBody').scrollTop=0;
+ modal.showModal();
+}
+$('#usageBtn').onclick=()=>showTool('usageView','Usage',window.showUsage);
+$('#settingsBtn').onclick=()=>showTool('settingsView','Appearance',showAppearance);
 $('#close').onclick=()=>modal.close();
 modal.addEventListener('click',e=>{const r=modal.getBoundingClientRect();if(e.target===modal&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))modal.close()});
 document.addEventListener('keydown',e=>{
@@ -355,6 +396,7 @@ document.addEventListener('keydown',e=>{
  if(e.shiftKey&&e.key==='Escape'&&state.typing){e.preventDefault();release('Read only');return}
  if(e.key==='/'&&!state.typing&&state.view===0&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.matches('textarea,input,#transcript')){e.preventDefault();$('#query').focus()}
 });
+setupTerminalWindow();
 if(location.hash==='#focus')state.view=1;
 if(location.hash==='#map')state.view=2;
 render();

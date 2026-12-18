@@ -19,3 +19,9 @@
 .obsidian/
 /private/
 /vault/
+.claude-flow/
+.agentdb/
+.swarm/
+*.sqlite*
+*.db
+node_modules/

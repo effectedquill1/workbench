@@ -4,34 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Workbench 2 · Design review</title>
+<title>Workbench 3 · Design review</title>
 <meta name="description" content="A local prototype for Redmine projects, Herdr terminals and Obsidian notes.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 34'%3E%3Crect width='36' height='34' rx='8' fill='%23121921'/%3E%3Cpath d='m3 8 7 19 12-23h-7l-5 10M33 8l-8 19-6-11' fill='none' stroke='%239ce6cb' stroke-width='3' /%3E%3C/svg%3E">
 <link rel="stylesheet" href="desk.css">
+<link rel="stylesheet" href="filters.css">
+<link rel="stylesheet" href="usage.css">
+<link rel="stylesheet" href="glass.css">
+<link rel="stylesheet" href="orbit.css">
+<script defer src="filters.js"></script>
+<script defer src="usage.js"></script>
+<script defer src="orbit.js"></script>
+<script defer src="windows.js"></script>
 <script defer src="desk.js"></script>
 </head>
 <body>
 <a href="#main" class="skip">Skip to workspace</a>
 <header>
- <div class="brand"><svg viewBox="0 0 36 34" width="35" height="34" aria-hidden="true"><defs><linearGradient id="logo" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#dce4ef"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs><path d="m3 8 7 19 12-23h-7l-5 10M33 8l-8 19-6-11" fill="none" stroke="url(#logo)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>Workbench 2</div>
+ <div class="brand"><svg viewBox="0 0 36 34" width="35" height="34" aria-hidden="true"><defs><linearGradient id="logo" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#dce4ef"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs><path d="m3 8 7 19 12-23h-7l-5 10M33 8l-8 19-6-11" fill="none" stroke="url(#logo)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>Workbench 3</div>
  <nav aria-label="Prototype views" id="nav"></nav>
- <div class="actions"><span class="demo">Sample data</span><button id="reviewBtn" class="primary"><i data-i="book"></i>Review</button></div>
+ <div class="actions"><span class="demo">Sample data</span><button id="usageBtn" class="tiny" aria-label="Usage" title="Usage"><i data-i="chart"></i><span>Usage</span></button>
+ <button id="settingsBtn" class="iconBtn" aria-label="Appearance" title="Appearance"><i data-i="settings"></i></button>
+ <button id="reviewBtn" class="primary"><i data-i="book"></i>Review</button></div>
 </header>
 <div class="layout">
  <aside id="rail">
   <div class="sectionTitle"><i data-i="redmine" class="rose"></i>Redmine <span class="grow"></span><button class="iconBtn" title="Preview sync" aria-label="Preview sync" id="previewSync"><i data-i="sync"></i></button></div>
   <label class="filter"><i data-i="search"></i><input id="query" type="search" autocomplete="off" placeholder="Issue or project" aria-keyshortcuts="/" aria-controls="railBody" aria-label="Find project or issue"><kbd>/</kbd></label>
+  <div id="railFilters"></div>
   <div id="railBody"></div>
   <div class="sr" id="searchStatus" role="status"></div>
   <div class="grow"></div>
   <button id="syncBtn" class="sync"><i data-i="cloud" class="mint"></i><span><strong>Sync preview</strong><small>View sample import</small></span><i data-i="right"></i></button>
  </aside>
  <main id="main" tabindex="-1">
-  <div class="horizon"><div id="issueHeader"></div></div>
+  <div class="horizon"><div id="issueHeader"></div>
+   <div class="machines" hidden><div class="machine"><i data-i="pc"></i>Workstation<small>4 sample sessions</small></div><div class="machine"><i data-i="pc"></i>Linux VM<small>2 sample sessions</small></div></div></div>
   <div id="slots">
    <section class="panel terminal" aria-label="Herdr terminal">
-    <div class="bar"><i data-i="term"></i><strong>Herdr</strong><span id="paneLabel" class="mono subtle"></span><span class="grow"></span><span id="liveState" class="row"></span>
+    <div class="bar"><i data-i="term"></i><strong id="grip">Herdr</strong><span id="paneLabel" class="mono subtle"></span><span class="grow"></span><span id="liveState" class="row"></span>
      <button id="noteToggle" class="tiny" hidden><i data-i="note"></i> Notes</button>
+     <button class="iconBtn" id="float" title="Float terminal" aria-label="Float terminal" aria-pressed="false"><i data-i="float"></i></button>
      <button class="iconBtn" id="expand" title="Focus view" aria-label="Focus view"><i data-i="expand"></i></button>
     </div>
     <div class="row" id="sessions" aria-label="Sample terminals"></div>
@@ -47,7 +60,8 @@
    </section>
   </div>
   <div id="map" hidden>
-   <section class="panel graphPanel"><div class="bar"><i data-i="map"></i><strong>Sessions</strong><span class="subtle">6 sample sessions</span><span class="grow"></span><button class="tiny" id="back"><i data-i="back"></i>Back to Desk</button></div><div id="network"></div></section>
+   <section class="panel graphPanel"><div class="bar"><i data-i="map"></i><strong>Projects</strong><span id="projectTrail" hidden></span><span class="grow"></span>
+   <button id="overview" aria-label="Project ring">Ring</button><button id="listMode">List</button><span class="grow"></span><button class="tiny" id="back"><i data-i="back"></i>Back to Desk</button></div><div id="orbit" role="group" aria-label="Projects, agents and notes"></div><div id="network" hidden></div></section>
    <section class="panel activity"><div class="bar"><i data-i="bell"></i><strong>Agent activity</strong></div><div id="agentList"></div></section>
   </div>
  </main>
