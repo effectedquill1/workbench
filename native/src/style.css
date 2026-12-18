@@ -1,62 +1,108 @@
-/* Midnight slate. Mint marks live activity. Amber on the frame means local input. */
-window { background: #0e1319; color: #f2f6fa; font-family: "IBM Plex Sans", "Fira Sans", sans-serif; font-size: 16px; }
-.head { background: #151c24; padding: 14px 24px; border-bottom: 1px solid #2a3440; }
+/* Glass desk. The wallpaper fills the window and dark translucent panels sit over it.
+   The terminal stays opaque. Mint marks live activity. Amber on the frame means local input. */
+window.workbench {
+  color: #f2f6fa;
+  font-family: "IBM Plex Sans", "Fira Sans", sans-serif;
+  font-size: 16px;
+  background-color: #0c1118;
+  background-image:
+    linear-gradient(180deg, rgba(9, 13, 20, 0.10) 0%, rgba(9, 13, 20, 0.28) 22%, rgba(9, 13, 20, 0.0) 34%),
+    url("data:image/svg+xml;base64,DUSK_BASE64"),
+    radial-gradient(ellipse 70% 55% at 72% 8%, rgba(130, 97, 138, 0.22), rgba(130, 97, 138, 0) 70%),
+    radial-gradient(ellipse 60% 45% at 20% 100%, rgba(236, 157, 150, 0.10), rgba(236, 157, 150, 0) 70%),
+    linear-gradient(180deg, #141624 0%, #1c1a2c 45%, #2a2135 100%);
+  background-size: 100% 100%, 100% auto, 100% 100%, 100% 100%;
+  background-position: center, center top, center, center;
+  background-repeat: no-repeat;
+}
+
+/* Glass surfaces: tinted, a hairline border and a faint top highlight. No blur. */
+.head {
+  background-color: rgba(14, 19, 27, 0.62);
+  padding: 14px 24px;
+  border-bottom: 1px solid rgba(232, 239, 246, 0.09);
+  box-shadow: inset 0 -1px rgba(255, 255, 255, 0.02);
+}
 .brand { font-weight: 600; font-size: 22px; letter-spacing: -0.7px; }
-.sub { font-size: 14px; color: #a9b7c5; }
-.id, .filename, .filepath, .crumb { font-family: "JetBrains Mono", monospace; font-size: 13px; color: #a9b7c5; }
-image { color: #a9b7c5; }
-.sidebar { background: #151c24; padding: 23px 15px 18px; border-right: 1px solid #2b3541; min-width: 260px; }
+.sub { font-size: 14px; color: #b3c0cd; }
+.id, .filename, .filepath, .crumb { font-family: "JetBrains Mono", monospace; font-size: 13px; color: #b3c0cd; }
+image { color: #b3c0cd; }
+
+.rail { margin: 14px 0 14px 14px; }
+.sidebar {
+  background-color: rgba(15, 21, 30, 0.80);
+  border: 1px solid rgba(232, 239, 246, 0.10);
+  border-radius: 12px;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.05);
+  padding: 21px 13px 16px;
+  min-width: 256px;
+}
 .group { font-weight: 600; font-size: 17px; letter-spacing: -0.25px; }
 .section { padding: 0 9px 16px; }
 .section .group { font-size: 21px; }
-.issue-search { background: #0e141b; color: #f2f6fa; border: 1px solid #34414e; box-shadow: none; border-radius: 7px; padding: 8px 12px; margin: 0 2px 8px; font-size: 15px; caret-color: #e8eff6; }
-.issue-search placeholder { color: #9eacba; }
+.issue-search { background: rgba(8, 12, 18, 0.72); color: #f2f6fa; border: 1px solid rgba(232, 239, 246, 0.16); box-shadow: none; border-radius: 7px; padding: 8px 12px; margin: 0 2px 8px; font-size: 15px; caret-color: #e8eff6; }
+.issue-search placeholder { color: #a3b1bf; }
 .issue-search:focus-within { border-color: #e8eff6; outline: 1px solid #e8eff6; outline-offset: -1px; }
 .issue-search text selection { background: #425669; color: #fff; }
 .project { padding: 20px 10px 8px; }
 .project-name { color: #edf3f9; font-weight: 550; font-size: 16px; }
 .project image { color: #e8eff6; }
-.repo { margin-top: 10px; padding: 16px 8px 8px; border-top: 1px solid #303b47; }
+.repo { margin-top: 10px; padding: 16px 8px 8px; border-top: 1px solid rgba(232, 239, 246, 0.10); }
 .filepath { padding: 0 8px; font-size: 12.5px; color: #d9e3ed; }
+
 button { background: transparent; color: #c6d0db; border: 0; border-radius: 6px; box-shadow: none; text-shadow: none; }
-button:hover { background-color: #222e3a; color: #fff; transition: background-color 105ms ease, transform 100ms cubic-bezier(0.23,1,0.32,1); }
+button:hover { background-color: rgba(232, 239, 246, 0.08); color: #fff; transition: background-color 105ms ease, transform 100ms cubic-bezier(0.23, 1, 0.32, 1); }
 button:hover:active { transform: scale(.975); }
 button:focus-visible { outline: 2px solid #e8eff6; outline-offset: -2px; }
 button.issue { padding: 10px 13px; }
-button.active.issue { background-color: #303d4d; color: #f0fff9; }
-button.active.issue:hover { background-color: #39495d; }
+button.active.issue { background-color: rgba(120, 146, 172, 0.24); color: #f0fff9; box-shadow: inset 0 0 0 1px rgba(232, 239, 246, 0.10); }
+button.active.issue:hover { background-color: rgba(120, 146, 172, 0.32); }
 button.active .id { color: #eef6ff; }
 .issue-state { font-size: 13px; }
 .working { color: #9ce6cb; }
 .attention { color: #ffa7ae; }
-.idle { color: #a9b7c5; }
+.idle { color: #b3c0cd; }
 .subject { font-size: 15px; }
 .empty { padding: 22px 10px; }
-.clear { background-color: #25343e; color: #e8eff6; padding: 8px; }
-.content {
-  background-color: #101720;
-  background-image: linear-gradient(90deg,#101720 0%,#101720 28%,transparent 69%), url("data:image/svg+xml;base64,DUSK_BASE64");
-  background-position: right top;
-  background-size: auto 140px;
-  background-repeat: no-repeat;
-}
-.horizon { padding: 15px 24px 0; }
-.crumb { font-size: 13px; color: #b1c0ce; }
+.clear { background-color: rgba(37, 52, 62, 0.9); color: #e8eff6; padding: 8px; }
+
+/* View switch in the header. White marks the current view; amber stays reserved for input. */
+.views { background-color: rgba(8, 12, 18, 0.55); border: 1px solid rgba(232, 239, 246, 0.12); border-radius: 9px; padding: 3px; }
+.view { padding: 5px 16px; font-size: 15px; color: #c6d0db; }
+.view.active { background-color: rgba(232, 239, 246, 0.14); color: #ffffff; }
+
+.content { background: transparent; }
+.horizon { padding: 18px 24px 0; }
+.crumb { font-size: 13px; color: #c3cfdb; }
 .headline { font-size: 30px; font-weight: 600; letter-spacing: -0.8px; }
-.split { margin: 18px; }
-.card { background: #151c24; border: 1px solid #2d3945; border-radius: 10px; }
-.terminal { background: #111821; }
+.split { margin: 16px 18px 18px; }
+
+.card {
+  background-color: rgba(15, 21, 30, 0.84);
+  border: 1px solid rgba(232, 239, 246, 0.11);
+  border-radius: 12px;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.05);
+}
+/* The terminal is never translucent: output must stay as legible as a plain VTE window. */
+.card.terminal { background-color: #0f151d; border-color: rgba(232, 239, 246, 0.14); }
 .typing { border-color: #ffbd77; }
+.card.terminal.typing { border-color: #ffbd77; box-shadow: 0 0 0 1px #ffbd77; }
 .typing .sub, .typing image, .role.echo { color: #ffbd77; }
+
 .bar, .bar-bottom { padding: 0 19px; min-height: 52px; }
-.bar { background-color: #1b252f; border-bottom: 1px solid #2c3845; border-radius: 6px 6px 0 0; }
+.bar { background-color: rgba(232, 239, 246, 0.035); border-bottom: 1px solid rgba(232, 239, 246, 0.09); border-radius: 11px 11px 0 0; }
+.terminal .bar { background-color: #141c26; }
 .bar image { color: #e8eff6; }
-.bar-bottom { border-top: 1px solid #2b3744; min-height: 66px; background-color: #151c24; border-radius: 0 0 6px 6px; }
+.bar-bottom { border-top: 1px solid rgba(232, 239, 246, 0.09); min-height: 66px; background-color: transparent; border-radius: 0 0 11px 11px; }
+.terminal .bar-bottom { background-color: #121921; }
 .status { font-size: 14px; font-weight: 500; }
-.tabs { border-bottom: 1px solid #293540; min-height: 46px; padding: 0 16px; }
+.tabs { border-bottom: 1px solid rgba(232, 239, 246, 0.08); min-height: 46px; padding: 0 16px; }
 .tab { padding: 0 14px; font-size: 15px; border-radius: 0; }
 .tab.active { box-shadow: inset 0 -2px #e8eff6; color: #e8eff6; }
+.notes-toggle { padding: 4px 12px; font-size: 14px; border: 1px solid rgba(232, 239, 246, 0.14); }
+.notes-toggle.active { color: #c4b0ee; border-color: rgba(196, 176, 238, 0.55); }
 .selected-note { font-size: 15px; color: #b8c8d7; padding-left: 6px; }
+
 .take, .release { background-color: #342d24; border: 1px solid #9f784e; padding: 7px 17px; color: #ffcd98; font-weight: 600; font-size: 15px; }
 .take:hover { background-color: #493929; color: #ffe0bf; }
 .take:focus-visible, .release:focus-visible { outline-offset: 3px; }
@@ -64,18 +110,27 @@ button.active .id { color: #eef6ff; }
 .release:hover { background-color: #ffd29f; color: #231910; }
 .prompt { color: #e8eff6; font-family: "JetBrains Mono", monospace; font-weight: 600; }
 .inset { margin: 20px 22px; }
+
 paned > separator {
   min-width: 17px;
-  background: linear-gradient(#647487,#647487) center center / 3px 42px no-repeat;
+  background: linear-gradient(rgba(170, 186, 204, 0.55), rgba(170, 186, 204, 0.55)) center center / 3px 42px no-repeat;
   box-shadow: none;
 }
-paned > separator:hover { background: linear-gradient(#e8eff6,#e8eff6) center center / 3px 52px no-repeat, #1e3033; }
-textview, textview text { font: 15px "JetBrains Mono", monospace; background: #151c24; color: #e1e8ef; caret-color: #e8eff6; }
-textview text selection { background: #425669; color: #fff; }
-textview:focus-within { box-shadow: inset 2px 0 #e8eff6; }
-.footer { padding: 9px 22px; background-color: #151c24; border-top: 1px solid #29343f; }
-.hint { font-size: 13px; color: #a9b7c5; }
-.role { font-size: 13px; color: #c9d8e6; font-weight: 500; }
+paned > separator:hover { background: linear-gradient(#e8eff6, #e8eff6) center center / 3px 52px no-repeat; }
 
-.notehead .filename, .notehead image, .selected-note { color: #c4b0ee; }
+textview, textview text { font: 15px "JetBrains Mono", monospace; background: transparent; color: #e6edf4; caret-color: #e8eff6; }
+textview text selection { background: #425669; color: #fff; }
 textview:focus-within { box-shadow: inset 0 0 0 2px #eef3ff; }
+scrolledwindow, scrolledwindow > viewport { background: transparent; }
+
+.footer { padding: 9px 22px; background-color: rgba(14, 19, 27, 0.78); border-top: 1px solid rgba(232, 239, 246, 0.09); }
+.hint { font-size: 13px; color: #b3c0cd; }
+.role { font-size: 13px; color: #c9d8e6; font-weight: 500; }
+.notehead .filename, .notehead image, .selected-note { color: #c4b0ee; }
+
+/* Reveal: added once after the first frame. Without the class every panel is already visible,
+   and GTK skips CSS animations when the desktop turns animations off. */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.revealed .sidebar { animation: rise 240ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.revealed .card.terminal { animation: rise 260ms cubic-bezier(0.23, 1, 0.32, 1) 50ms both; }
+.revealed .card.notes { animation: rise 260ms cubic-bezier(0.23, 1, 0.32, 1) 100ms both; }
