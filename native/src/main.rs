@@ -12,7 +12,11 @@ const GREY: &str = "\x1b[38;2;164;167;175m";
 const END: &str = "\x1b[0m";
 const AGENTS: [&str; 3] = ["Claude Code", "Codex", "Fish"];
 
+mod cli;
 mod fixtures;
+mod herdr;
+mod note;
+mod observe;
 use fixtures::{ISSUES, Issue};
 
 // Draw the same angular monogram at any display scale.
@@ -378,7 +382,7 @@ impl Desk {
     }
 }
 
-fn build(app: &Application) {
+fn install_style() {
     let css = gtk::CssProvider::new();
     let skyline = glib::base64_encode(include_bytes!("../../assets/harbor.svg"));
     css.load_from_string(&include_str!("style.css").replace("DUSK_BASE64", &skyline));
@@ -387,6 +391,9 @@ fn build(app: &Application) {
         &css,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
+}
+
+fn build(app: &Application) {
     let win = ApplicationWindow::builder()
         .application(app)
         .title("Workbench 3 · Native preview")
@@ -418,6 +425,16 @@ fn build(app: &Application) {
     head.append(&spacer);
     head.append(&icon("network-offline"));
     head.append(&label("Offline sample", "sub"));
+    let live = Button::with_label("Observe live");
+    live.add_css_class("notes-toggle");
+    live.set_tooltip_text(Some("Open a read-only Herdr and Markdown window"));
+    let application = app.downgrade();
+    live.connect_clicked(move |_| {
+        if let Some(app) = application.upgrade() {
+            observe::open(&app, cli::Options::default());
+        }
+    });
+    head.append(&live);
     layout.append(&head);
 
     let body = row("workspace", 0);
@@ -886,12 +903,30 @@ fn build(app: &Application) {
 }
 
 fn main() -> glib::ExitCode {
+    let start = match cli::parse(std::env::args_os().skip(1)) {
+        Ok(cli::Start::Help) => {
+            println!("{}", cli::HELP);
+            return glib::ExitCode::SUCCESS;
+        }
+        Ok(start) => start,
+        Err(message) => {
+            eprintln!("{message}\n{}", cli::HELP);
+            return glib::ExitCode::from(2);
+        }
+    };
     let app = Application::builder()
         .application_id("local.workbench.NativePreview2")
         .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
         .build();
-    app.connect_activate(build);
-    app.run()
+    app.connect_activate(move |app| {
+        install_style();
+        match &start {
+            cli::Start::Observe(options) => observe::open(app, options.clone()),
+            cli::Start::Sample => build(app),
+            cli::Start::Help => unreachable!(),
+        }
+    });
+    app.run_with_args(&["workbench-preview"])
 }
 
 #[cfg(test)]
