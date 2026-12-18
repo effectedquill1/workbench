@@ -1,0 +1,729 @@
+//! Read-only Markdown watch pane for the right side of the live observer.
+//!
+//! It follows exactly one chosen file. The path is resolved once, when it is chosen;
+//! later reads never follow links. Reads run on the GIO I/O pool, and a generation
+//! counter drops results that arrive after a newer request. Nothing is written to disk.
+
+use gtk::{gio, glib, prelude::*};
+use sourceview5::prelude::*;
+use std::{
+    cell::{Cell, RefCell},
+    fs,
+    io::{self, Read},
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+    rc::Rc,
+    time::Duration,
+};
+
+/// Larger notes are refused rather than loaded into the editor.
+const LIMIT: u64 = 1024 * 1024;
+/// Editors save in bursts (write, rename, attribute change). Reload once they settle.
+const SETTLE: Duration = Duration::from_millis(200);
+
+#[derive(Debug, PartialEq)]
+enum NoteError {
+    NotMarkdown,
+    NotLocal,
+    Missing,
+    Link,
+    NotFile,
+    TooLarge(u64),
+    NotUtf8,
+    Swapped,
+    Unreadable(io::ErrorKind),
+}
+
+impl NoteError {
+    fn title(&self) -> &'static str {
+        match self {
+            Self::NotMarkdown => "Not a Markdown file",
+            Self::NotLocal => "Not a local file",
+            Self::Missing => "Note missing",
+            Self::Link => "Link not followed",
+            Self::NotFile => "Not a regular file",
+            Self::TooLarge(_) => "Note too large",
+            Self::NotUtf8 => "Not UTF-8 text",
+            Self::Swapped => "File changed while opening",
+            Self::Unreadable(_) => "Note unreadable",
+        }
+    }
+
+    fn detail(&self) -> String {
+        match self {
+            Self::NotMarkdown => "Choose a file ending in .md or .markdown.".into(),
+            Self::NotLocal => "Only files on this computer can be watched.".into(),
+            Self::Missing => {
+                "It was moved or deleted. Workbench shows it again when it returns.".into()
+            }
+            Self::Link => {
+                "The note, or a folder above it, was replaced by a link. Choose the note again to follow it."
+                    .into()
+            }
+            Self::NotFile => "The chosen path is now a folder or a special file.".into(),
+            Self::TooLarge(size) => format!(
+                "It is {} KiB. Notes up to {} KiB are shown.",
+                size.div_ceil(1024),
+                LIMIT / 1024
+            ),
+            Self::NotUtf8 => "The file contains bytes that are not valid UTF-8.".into(),
+            Self::Swapped => {
+                "The file was replaced during the read. Retry to load the new version.".into()
+            }
+            Self::Unreadable(kind) => format!("The file could not be read ({kind})."),
+        }
+    }
+}
+
+fn from_io(error: io::Error) -> NoteError {
+    match error.kind() {
+        io::ErrorKind::NotFound => NoteError::Missing,
+        kind => NoteError::Unreadable(kind),
+    }
+}
+
+fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
+}
+
+/// Resolve the user's choice once. Links in the chosen path are followed here and never again.
+/// A missing file is pinned through its folder so the pane can wait for it to appear.
+fn pin(path: &Path) -> Result<PathBuf, NoteError> {
+    if !is_markdown(path) {
+        return Err(NoteError::NotMarkdown);
+    }
+    let real = match fs::canonicalize(path) {
+        Ok(real) => real,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let name = path.file_name().ok_or(NoteError::Missing)?;
+            let folder = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            fs::canonicalize(folder).map_err(from_io)?.join(name)
+        }
+        Err(e) => return Err(from_io(e)),
+    };
+    if is_markdown(&real) {
+        Ok(real)
+    } else {
+        Err(NoteError::NotMarkdown)
+    }
+}
+
+/// Read the pinned file without following links, in the file name or in any folder above
+/// it. The handle that is read must be the same regular file that was checked, so a swap
+/// between the check and the open fails.
+fn load(path: &Path) -> Result<String, NoteError> {
+    let checked = fs::symlink_metadata(path).map_err(from_io)?;
+    if checked.file_type().is_symlink() {
+        return Err(NoteError::Link);
+    }
+    if !checked.is_file() {
+        return Err(NoteError::NotFile);
+    }
+    // The pinned path is canonical. Any difference now means a folder became a link.
+    if fs::canonicalize(path).map_err(from_io)? != path {
+        return Err(NoteError::Link);
+    }
+    if checked.len() > LIMIT {
+        return Err(NoteError::TooLarge(checked.len()));
+    }
+    let file = fs::File::open(path).map_err(from_io)?;
+    let opened = file.metadata().map_err(from_io)?;
+    if !opened.is_file() || opened.dev() != checked.dev() || opened.ino() != checked.ino() {
+        return Err(NoteError::Swapped);
+    }
+    let mut bytes = Vec::with_capacity(checked.len() as usize);
+    file.take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(from_io)?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(NoteError::TooLarge(bytes.len() as u64));
+    }
+    let text = String::from_utf8(bytes).map_err(|_| NoteError::NotUtf8)?;
+    Ok(text
+        .strip_prefix('\u{feff}')
+        .map(str::to_owned)
+        .unwrap_or(text))
+}
+
+fn label(text: &str, class: &str) -> gtk::Label {
+    let l = gtk::Label::new(Some(text));
+    l.set_xalign(0.0);
+    l.add_css_class(class);
+    l
+}
+
+fn row(class: &str, gap: i32) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, gap);
+    b.add_css_class(class);
+    b
+}
+
+fn button(text: &str, class: &str) -> gtk::Button {
+    let b = gtk::Button::with_label(text);
+    b.add_css_class(class);
+    b.set_valign(gtk::Align::Center);
+    b.set_focus_on_click(false);
+    b
+}
+
+fn load_style() {
+    thread_local!(static LOADED: Cell<bool> = const { Cell::new(false) });
+    if LOADED.replace(true) {
+        return;
+    }
+    if let Some(display) = gtk::gdk::Display::default() {
+        let css = gtk::CssProvider::new();
+        css.load_from_string(include_str!("note.css"));
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+/// A placeholder page: title, explanation and actions.
+struct Placeholder {
+    page: gtk::Box,
+    title: gtk::Label,
+    detail: gtk::Label,
+    retry: gtk::Button,
+    choose: gtk::Button,
+}
+
+fn placeholder(icon: &str, title: &str, detail: &str) -> Placeholder {
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    page.add_css_class("placeholder");
+    page.set_valign(gtk::Align::Center);
+    let image = gtk::Image::from_icon_name(icon);
+    image.set_pixel_size(36);
+    image.set_halign(gtk::Align::Start);
+    let title = label(title, "placeholder-title");
+    let detail = label(detail, "sub");
+    detail.set_wrap(true);
+    let actions = row("placeholder-actions", 8);
+    let retry = button("Retry", "choose");
+    let choose = button("Choose note", "choose");
+    actions.append(&retry);
+    actions.append(&choose);
+    page.append(&image);
+    page.append(&title);
+    page.append(&detail);
+    page.append(&actions);
+    Placeholder {
+        page,
+        title,
+        detail,
+        retry,
+        choose,
+    }
+}
+
+struct Watch {
+    path: RefCell<Option<PathBuf>>,
+    /// Bumped by every read; a read result is used only if it is still the latest.
+    generation: Cell<u64>,
+    /// Bumped by every choice, separately, so a reload cannot cancel a pending choice.
+    choice: Cell<u64>,
+    monitor: RefCell<Option<gio::FileMonitor>>,
+    settle: Cell<Option<glib::SourceId>>,
+    has_text: Cell<bool>,
+    stack: gtk::Stack,
+    buffer: sourceview5::Buffer,
+    scroll: gtk::ScrolledWindow,
+    filename: gtk::Label,
+    state: gtk::Label,
+    footer: gtk::Label,
+    banner: gtk::Box,
+    banner_title: gtk::Label,
+    banner_detail: gtk::Label,
+    problem: Placeholder,
+}
+
+impl Watch {
+    fn next_generation(&self) -> u64 {
+        let g = self.generation.get() + 1;
+        self.generation.set(g);
+        g
+    }
+
+    fn set_state(&self, text: &str, class: &str) {
+        self.state.set_label(text);
+        self.state.set_css_classes(&["watch-state", class]);
+    }
+
+    fn choose(self: &Rc<Self>) {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("Markdown notes"));
+        filter.add_suffix("md");
+        filter.add_suffix("markdown");
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let dialog = gtk::FileDialog::builder()
+            .title("Choose a Markdown note")
+            .accept_label("Watch")
+            .modal(true)
+            .build();
+        dialog.set_filters(Some(&filters));
+        dialog.set_default_filter(Some(&filter));
+        let parent = self.stack.root().and_downcast::<gtk::Window>();
+        let weak = Rc::downgrade(self);
+        dialog.open(parent.as_ref(), gio::Cancellable::NONE, move |result| {
+            let (Some(watch), Ok(file)) = (weak.upgrade(), result) else {
+                return;
+            };
+            match file.path() {
+                Some(path) => watch.select(path),
+                None => watch.show_problem(NoteError::NotLocal),
+            }
+        });
+    }
+
+    /// Pin a newly chosen path off the GTK thread, then watch it. A failed choice keeps
+    /// the current note.
+    fn select(self: &Rc<Self>, chosen: PathBuf) {
+        let g = self.choice.get() + 1;
+        self.choice.set(g);
+        self.set_state("Opening", "idle");
+        let weak = Rc::downgrade(self);
+        let task = gio::spawn_blocking(move || pin(&chosen));
+        glib::MainContext::default().spawn_local(async move {
+            let result = task.await;
+            let Some(watch) = weak.upgrade() else { return };
+            if watch.choice.get() != g {
+                return;
+            }
+            match result {
+                Ok(Ok(real)) => watch.watch(real),
+                Ok(Err(e)) => watch.show_problem(e),
+                Err(_) => watch.show_problem(NoteError::Unreadable(io::ErrorKind::Other)),
+            }
+        });
+    }
+
+    fn watch(self: &Rc<Self>, path: PathBuf) {
+        self.stop();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.filename.set_label(&name);
+        self.filename.set_tooltip_text(path.to_str());
+        self.buffer.set_text("");
+        self.has_text.set(false);
+        let file = gio::File::for_path(&path);
+        *self.path.borrow_mut() = Some(path);
+        match file.monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
+            Ok(monitor) => {
+                let weak = Rc::downgrade(self);
+                monitor.connect_changed(move |_, _, _, _| {
+                    if let Some(watch) = weak.upgrade() {
+                        watch.schedule();
+                    }
+                });
+                *self.monitor.borrow_mut() = Some(monitor);
+            }
+            Err(_) => self.set_state("Not watching", "attention"),
+        }
+        self.reload();
+    }
+
+    /// Coalesce a burst of change events into one read.
+    fn schedule(self: &Rc<Self>) {
+        if let Some(pending) = self.settle.take() {
+            pending.remove();
+        }
+        let weak = Rc::downgrade(self);
+        self.settle
+            .set(Some(glib::timeout_add_local_once(SETTLE, move || {
+                if let Some(watch) = weak.upgrade() {
+                    // This source has fired; drop the handle without removing it.
+                    watch.settle.take();
+                    watch.reload();
+                }
+            })));
+    }
+
+    fn reload(self: &Rc<Self>) {
+        let Some(path) = self.path.borrow().clone() else {
+            return;
+        };
+        let g = self.next_generation();
+        let weak = Rc::downgrade(self);
+        let task = gio::spawn_blocking(move || load(&path));
+        glib::MainContext::default().spawn_local(async move {
+            let result = task.await;
+            let Some(watch) = weak.upgrade() else { return };
+            if watch.generation.get() != g {
+                return;
+            }
+            match result {
+                Ok(Ok(text)) => watch.show_text(&text),
+                Ok(Err(e)) => watch.show_problem(e),
+                Err(_) => watch.show_problem(NoteError::Unreadable(io::ErrorKind::Other)),
+            }
+        });
+    }
+
+    fn show_text(&self, text: &str) {
+        let (start, end) = self.buffer.bounds();
+        if !self.has_text.get() || self.buffer.text(&start, &end, false) != text {
+            // Keep the reader's place when the note is saved elsewhere.
+            let scroll = self.scroll.vadjustment();
+            let position = scroll.value();
+            self.buffer.set_text(text);
+            self.buffer.place_cursor(&self.buffer.start_iter());
+            glib::idle_add_local_once(move || scroll.set_value(position));
+        }
+        self.has_text.set(true);
+        self.banner.set_visible(false);
+        self.stack.set_visible_child_name("note");
+        self.set_state("Watching", "working");
+        let time = glib::DateTime::now_local()
+            .and_then(|now| now.format("%H:%M:%S"))
+            .map(|t| t.to_string())
+            .unwrap_or_default();
+        self.footer
+            .set_label(&format!("Read only    ·    Updated {time}"));
+    }
+
+    fn show_problem(&self, error: NoteError) {
+        self.set_state(error.title(), "attention");
+        if self.has_text.get() {
+            self.banner_title.set_label(error.title());
+            self.banner_detail.set_label(&error.detail());
+            self.banner.set_visible(true);
+            self.stack.set_visible_child_name("note");
+            self.footer
+                .set_label("Read only    ·    Showing the last copy that loaded");
+        } else {
+            self.problem.title.set_label(error.title());
+            self.problem.detail.set_label(&error.detail());
+            self.problem.retry.set_visible(self.path.borrow().is_some());
+            self.stack.set_visible_child_name("problem");
+            self.footer.set_label("Read only    ·    Nothing loaded");
+        }
+    }
+
+    fn stop(&self) {
+        if let Some(monitor) = self.monitor.take() {
+            monitor.cancel();
+        }
+        if let Some(pending) = self.settle.take() {
+            pending.remove();
+        }
+    }
+}
+
+/// The right-hand note card. Pass a path to start watching it, or `None` to start empty.
+pub fn pane(initial: Option<PathBuf>) -> gtk::Box {
+    load_style();
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    card.add_css_class("card");
+    card.add_css_class("notes");
+    card.add_css_class("note-watch");
+    card.set_overflow(gtk::Overflow::Hidden);
+    card.set_size_request(285, -1);
+
+    let head = row("bar", 10);
+    head.add_css_class("notehead");
+    head.append(&gtk::Image::from_icon_name("document-edit-symbolic"));
+    head.append(&label("Obsidian", "group"));
+    let filename = label("", "filename");
+    filename.set_hexpand(true);
+    filename.set_xalign(1.0);
+    filename.set_ellipsize(gtk::pango::EllipsizeMode::Start);
+    head.append(&filename);
+    let choose = button("Choose note", "choose");
+    choose.set_tooltip_text(Some(
+        "Pick one Markdown file to follow. It is never edited.",
+    ));
+    head.append(&choose);
+    card.append(&head);
+
+    let meta = row("tabs", 8);
+    let kind = label("Markdown", "selected-note");
+    kind.set_hexpand(true);
+    meta.append(&kind);
+    let state = label("No note", "watch-state");
+    state.add_css_class("idle");
+    meta.append(&state);
+    card.append(&meta);
+
+    let buffer = sourceview5::Buffer::new(None);
+    buffer.set_language(
+        sourceview5::LanguageManager::default()
+            .language("markdown")
+            .as_ref(),
+    );
+    buffer.set_highlight_syntax(true);
+    buffer.set_style_scheme(
+        sourceview5::StyleSchemeManager::default()
+            .scheme("Adwaita-dark")
+            .as_ref(),
+    );
+    let view = sourceview5::View::with_buffer(&buffer);
+    view.set_editable(false);
+    view.set_cursor_visible(false);
+    view.set_wrap_mode(gtk::WrapMode::WordChar);
+    view.set_left_margin(22);
+    view.set_right_margin(22);
+    view.set_top_margin(18);
+    view.set_bottom_margin(15);
+    view.set_pixels_below_lines(5);
+    let scroll = gtk::ScrolledWindow::builder()
+        .vexpand(true)
+        .child(&view)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+
+    let banner = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    banner.add_css_class("banner");
+    banner.set_visible(false);
+    let banner_title = label("", "banner-title");
+    let banner_detail = label("", "sub");
+    banner_detail.set_wrap(true);
+    let banner_actions = row("placeholder-actions", 8);
+    let banner_retry = button("Retry", "choose");
+    let banner_choose = button("Choose note", "choose");
+    banner_actions.append(&banner_retry);
+    banner_actions.append(&banner_choose);
+    banner.append(&banner_title);
+    banner.append(&banner_detail);
+    banner.append(&banner_actions);
+    let note = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    note.append(&banner);
+    note.append(&scroll);
+
+    let empty = placeholder(
+        "document-open-symbolic",
+        "No note selected",
+        "Choose one Markdown file to follow it here. Workbench reads it and never writes to your vault.",
+    );
+    empty.retry.set_visible(false);
+    let problem = placeholder("dialog-warning-symbolic", "", "");
+    let stack = gtk::Stack::new();
+    stack.set_vexpand(true);
+    stack.set_transition_type(gtk::StackTransitionType::Crossfade);
+    stack.set_transition_duration(150);
+    stack.add_named(&empty.page, Some("empty"));
+    stack.add_named(&problem.page, Some("problem"));
+    stack.add_named(&note, Some("note"));
+    stack.set_visible_child_name("empty");
+    card.append(&stack);
+
+    let foot = row("bar-bottom", 8);
+    foot.append(&gtk::Image::from_icon_name("document-open-symbolic"));
+    let footer = label("Read only    ·    No note selected", "sub");
+    footer.set_hexpand(true);
+    footer.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    foot.append(&footer);
+    card.append(&foot);
+
+    let watch = Rc::new(Watch {
+        path: RefCell::new(None),
+        generation: Cell::new(0),
+        choice: Cell::new(0),
+        monitor: RefCell::new(None),
+        settle: Cell::new(None),
+        has_text: Cell::new(false),
+        stack,
+        buffer,
+        scroll,
+        filename,
+        state,
+        footer,
+        banner,
+        banner_title,
+        banner_detail,
+        problem,
+    });
+
+    for b in [
+        &choose,
+        &empty.choose,
+        &watch.problem.choose,
+        &banner_choose,
+    ] {
+        let weak = Rc::downgrade(&watch);
+        b.connect_clicked(move |_| {
+            if let Some(watch) = weak.upgrade() {
+                watch.choose();
+            }
+        });
+    }
+    for b in [&watch.problem.retry, &banner_retry] {
+        let weak = Rc::downgrade(&watch);
+        b.connect_clicked(move |_| {
+            if let Some(watch) = weak.upgrade() {
+                watch.reload();
+            }
+        });
+    }
+    if let Some(path) = initial {
+        watch.select(path);
+    }
+    // The card owns the watch state. Closing the window disposes the card, which stops
+    // the monitor, cancels a pending reload and invalidates reads still in flight.
+    card.connect_destroy(move |_| {
+        watch.next_generation();
+        watch.choice.set(watch.choice.get() + 1);
+        watch.stop();
+    });
+    card
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    struct Temp(PathBuf);
+
+    impl Temp {
+        fn new(tag: &str) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("workbench-note-{}-{tag}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            // Pinned paths are canonical, even where the temporary folder is behind a link.
+            Self(fs::canonicalize(&dir).unwrap())
+        }
+
+        fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
+            let path = self.0.join(name);
+            fs::write(&path, bytes).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn reads_text_and_strips_a_byte_order_mark() {
+        let t = Temp::new("read");
+        let plain = t.file("plain.md", "# Başlık\n\nğ ş ı İ\n".as_bytes());
+        assert_eq!(load(&plain).unwrap(), "# Başlık\n\nğ ş ı İ\n");
+        let marked = t.file("marked.md", "\u{feff}# Title\n".as_bytes());
+        assert_eq!(load(&marked).unwrap(), "# Title\n");
+    }
+
+    #[test]
+    fn reports_missing_and_follows_atomic_replacement() {
+        let t = Temp::new("replace");
+        let note = t.0.join("note.md");
+        assert_eq!(load(&note), Err(NoteError::Missing));
+        fs::write(&note, "first").unwrap();
+        assert_eq!(load(&note).unwrap(), "first");
+        let staged = t.file(".note.md.tmp", b"second");
+        fs::rename(&staged, &note).unwrap();
+        assert_eq!(load(&note).unwrap(), "second");
+        fs::remove_file(&note).unwrap();
+        assert_eq!(load(&note), Err(NoteError::Missing));
+    }
+
+    #[test]
+    fn refuses_large_and_non_utf8_files() {
+        let t = Temp::new("limits");
+        let large = t.file("large.md", &vec![b'a'; LIMIT as usize + 1]);
+        assert_eq!(load(&large), Err(NoteError::TooLarge(LIMIT + 1)));
+        let exact = t.file("exact.md", &vec![b'a'; LIMIT as usize]);
+        assert_eq!(load(&exact).unwrap().len(), LIMIT as usize);
+        let binary = t.file("binary.md", &[b'#', b' ', 0xff, 0xfe, b'\n']);
+        assert_eq!(load(&binary), Err(NoteError::NotUtf8));
+    }
+
+    #[test]
+    fn never_follows_a_swapped_link_or_reads_a_folder() {
+        let t = Temp::new("links");
+        let other = t.file("other.md", b"elsewhere");
+        let note = t.0.join("note.md");
+        symlink(&other, &note).unwrap();
+        assert_eq!(load(&note), Err(NoteError::Link));
+        let folder = t.0.join("folder.md");
+        fs::create_dir(&folder).unwrap();
+        assert_eq!(load(&folder), Err(NoteError::NotFile));
+    }
+
+    #[test]
+    fn never_follows_a_folder_swapped_for_a_link() {
+        let t = Temp::new("folder-swap");
+        fs::create_dir(t.0.join("real")).unwrap();
+        fs::write(t.0.join("real/n.md"), "pinned").unwrap();
+        let pinned = pin(&t.0.join("real/n.md")).unwrap();
+        assert_eq!(load(&pinned).unwrap(), "pinned");
+        fs::rename(t.0.join("real"), t.0.join("moved")).unwrap();
+        symlink(t.0.join("moved"), t.0.join("real")).unwrap();
+        assert_eq!(load(&pinned), Err(NoteError::Link));
+    }
+
+    #[test]
+    fn reports_unreadable_files() {
+        let t = Temp::new("denied");
+        let note = t.file("locked.md", b"secret");
+        fs::set_permissions(&note, fs::Permissions::from_mode(0o000)).unwrap();
+        // Privileged accounts can read anyway; the check only applies to normal users.
+        if fs::File::open(&note).is_err() {
+            assert!(matches!(load(&note), Err(NoteError::Unreadable(_))));
+        }
+        fs::set_permissions(&note, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    #[test]
+    fn pins_the_choice_once() {
+        let t = Temp::new("pin");
+        let real = t.file("real.md", b"text");
+        let link = t.0.join("link.md");
+        symlink(&real, &link).unwrap();
+        let canonical = fs::canonicalize(&real).unwrap();
+        assert_eq!(pin(&link).unwrap(), canonical);
+        let waiting = pin(&t.0.join("later.md")).unwrap();
+        assert_eq!(waiting, canonical.with_file_name("later.md"));
+        let text = t.file("secret.txt", b"not a note");
+        let disguised = t.0.join("disguised.md");
+        symlink(&text, &disguised).unwrap();
+        assert_eq!(pin(&disguised), Err(NoteError::NotMarkdown));
+        assert_eq!(pin(&text), Err(NoteError::NotMarkdown));
+    }
+
+    #[test]
+    fn accepts_markdown_extensions_only() {
+        assert!(is_markdown(Path::new("a/Plan.MD")));
+        assert!(is_markdown(Path::new("notes.markdown")));
+        assert!(!is_markdown(Path::new("notes.md.txt")));
+        assert!(!is_markdown(Path::new("README")));
+        assert!(!is_markdown(Path::new(".md")));
+    }
+
+    #[test]
+    fn every_error_has_a_message() {
+        for error in [
+            NoteError::NotMarkdown,
+            NoteError::NotLocal,
+            NoteError::Missing,
+            NoteError::Link,
+            NoteError::NotFile,
+            NoteError::TooLarge(3 * 1024 * 1024),
+            NoteError::NotUtf8,
+            NoteError::Swapped,
+            NoteError::Unreadable(io::ErrorKind::PermissionDenied),
+        ] {
+            assert!(!error.title().is_empty());
+            assert!(error.detail().ends_with('.') || error.detail().ends_with(')'));
+        }
+        assert!(
+            NoteError::TooLarge(3 * 1024 * 1024)
+                .detail()
+                .contains("3072 KiB")
+        );
+    }
+}
