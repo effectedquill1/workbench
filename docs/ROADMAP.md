@@ -13,14 +13,14 @@ Workbench is an experimental Linux workspace. The goal is to put a Redmine issue
 
 ## Status
 
-**Phase 1 is in review.** Everything below runs on fictional sample data. Nothing connects to a server, runs a command or writes to a vault.
+**Phase 2 is ready to try.** The Rust desktop includes a [read-only observer](../README.md#observe-a-local-session) for an existing Herdr session and one Markdown file. The default desktop preview and the browser still use fictional data. Phase 3 will test controlled typing in a disposable shell.
 
 | Simulated in V3 | Becomes real in |
 | --- | --- |
 | Sample terminal screens and local echo after Take control | Phase 2 (observe), Phase 3 (typing) |
 | Editable notes held in memory | Phase 2 (read), Phase 4 (save with conflict checks) |
 | Issue list, Redmine summary and sync preview | Phase 4 |
-| Agent states including Working, Needs you and Idle | Phase 5 |
+| Agent states including Working, Needs you and Idle | Phase 2 (Herdr status), Phase 5 (lifecycle) |
 | Ring and tree agent map, project lanes | Phase 6 |
 | Usage and cost views | Optional, once a reliable usage source exists |
 
@@ -37,12 +37,12 @@ Native glass desk with Desk and Focus views, plus browser prototypes of the map,
 
 ### 2 · Live read-only observation
 
-Connect one Herdr pane to VTE and watch one chosen Markdown file.
+Follow one Herdr pane in VTE and watch one chosen Markdown file. Run with `--observe` or use **Observe live** from the sample. The native app polls plain visible text from Herdr 0.9.1 and checks the selected terminal identity before and after reading the screen.
 
 - Viewing sends no keys and no resize. Closing the window leaves the process running.
 - Inventory and agent state are read separately from terminal bytes. The client is built against the API schema of the installed Herdr release, kept in the repository.
 - Editing the file in Obsidian refreshes the view.
-- **Offline and errors** — if Herdr stops, the pane shows Disconnected, keeps its last frame, marks it stale and retries without stealing focus. A missing note shows a clear empty state, never a crash.
+- **Offline and errors** — if Herdr stops, the pane shows Disconnected, keeps its last frame, marks it stale and retries without stealing focus. A missing note shows an error and keeps the last good copy if available.
 
 ### 3 · Controlled typing in a test shell
 

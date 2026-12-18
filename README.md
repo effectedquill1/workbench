@@ -1,8 +1,10 @@
 # Workbench
 
-A Linux workspace for following a coding session, reading an issue and editing its Markdown note side by side.
+A Linux desktop for following a Herdr terminal and an Obsidian Markdown note side by side.
 
-**V3 is an offline prototype.** Six fictional issues connect three sample projects with Claude Code, Codex and Fish sessions. Input echoes locally. Workbench runs no commands, reads no credentials and has no connection to Herdr, Redmine or an Obsidian vault.
+**Live observer** shows one real pane and one file you choose. It is read-only. Run it with [the native app](#observe-a-local-session), or click **Observe live** in the sample window.
+
+**Offline preview** remains the default. Six fictional issues connect three sample projects with Claude Code, Codex and Fish sessions. Typing echoes locally in the sample. The browser preview is entirely offline. Redmine sync, sending keys to live terminals and writing vault files are [planned](docs/ROADMAP.md).
 
 ![Workbench native Desk showing a Redmine issue, a VTE terminal and an editable Markdown note](docs/images/native.png)
 
@@ -48,6 +50,31 @@ cargo run --locked --manifest-path native/Cargo.toml
 
 Keep the `assets` directory in place during compilation. The native app embeds the wallpaper at build time.
 
+### Observe a local session
+
+Install Herdr 0.9.1 on your PATH and start a session in Herdr. From the repository root, run
+
+```sh
+cargo run --locked --manifest-path native/Cargo.toml -- --observe
+```
+
+1. The left rail lists panes from the local `default` session. For a named session, enter its name and click **Connect**. No screen is requested until you select a pane.
+2. Choose a pane to follow its visible text. Drag the divider or scroll to see a larger terminal. **Stop viewing** clears the displayed frame. **Ctrl+Q** closes the observer and leaves Herdr running.
+3. Click **Choose note** to follow one local `.md` or `.markdown` file. Edit it in Obsidian and save. Workbench reloads after the save, including when an editor replaces the file. You can read a note while Herdr is offline.
+
+To start with a specific pane and note, substitute your session name, pane ID and file path in this example.
+
+```sh
+cargo run --locked --manifest-path native/Cargo.toml -- \
+  --observe --session demo --pane w2:pA --note "./Example.md"
+```
+
+The observer uses Herdr's local status command to locate its Unix socket. It requests inventory and agent state separately from the screen, then checks the terminal identity around each read. The screen refreshes about twice a second with plain text. ANSI colors, scrollback and interactive input are unavailable. A disconnect keeps the last frame marked stale while Workbench retries. If Herdr reuses the pane ID for another terminal, select that pane again to follow it.
+
+Notes must be UTF-8 text without NUL bytes and at most 1 MiB. A missing or unreadable file shows an error and keeps any last good copy visible. Workbench watches only the chosen file. It does not scan the vault, send the note to an agent, save terminal output or require a Redmine key.
+
+The [protocol 22 schema excerpt](native/schema/herdr-0.9.1-observe.json) comes from `herdr api schema --json`. It contains the request and success response variants for `session.snapshot`, `pane.read` and `pane.get`, with their referenced definitions. The observer rejects other protocol versions.
+
 ## Check a change
 
 ```sh
@@ -62,6 +89,15 @@ python3 build-preview.py
 .venv/bin/python check-preview.py chromium
 .venv/bin/python check-preview.py firefox
 ```
+
+For a manual test with Herdr 0.9.1, Bash, jq and a graphical session, build the desktop and start the isolated fixture.
+
+```sh
+cargo build --locked --manifest-path native/Cargo.toml
+native/tests/herdr-fixture.sh native/target/debug/workbench-preview
+```
+
+Watch the counter advance and the note change to revision 2. Resize the window, try typing in the terminal and close it. The fixture checks for unexpected input and size changes, verifies that the same process survived, then stops its temporary server. It uses a private temporary home directory.
 
 The browser tests check keyboard control, the ring and tree, filtering, export, layout, reduced motion and unexpected HTTP requests. Keep test fixtures fictional. Please exclude API keys, terminal logs, machine identifiers and real notes from examples, screenshots and bug reports.
 
