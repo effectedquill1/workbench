@@ -142,6 +142,14 @@ fn pin(path: &Path) -> Result<PathBuf, NoteError> {
     }
 }
 
+fn pin_generated(path: &Path) -> Result<PathBuf, NoteError> {
+    let real = pin(path)?;
+    if real != path {
+        return Err(NoteError::Link);
+    }
+    Ok(real)
+}
+
 /// Read the pinned file without following links, in the file name or in any folder above
 /// it. The handle that is read must be the same regular file that was checked, so a swap
 /// between the check and the open fails.
@@ -346,11 +354,21 @@ impl Watch {
     /// Pin a newly chosen path off the GTK thread, then watch it. A failed choice keeps
     /// the current note.
     fn select(self: &Rc<Self>, chosen: PathBuf) {
+        self.open_path(chosen, false);
+    }
+
+    fn open_path(self: &Rc<Self>, chosen: PathBuf, generated: bool) {
         let g = self.choice.get() + 1;
         self.choice.set(g);
         self.set_state("Opening", "idle");
         let weak = Rc::downgrade(self);
-        let task = gio::spawn_blocking(move || pin(&chosen));
+        let task = gio::spawn_blocking(move || {
+            if generated {
+                pin_generated(&chosen)
+            } else {
+                pin(&chosen)
+            }
+        });
         glib::MainContext::default().spawn_local(async move {
             let result = task.await;
             let Some(watch) = weak.upgrade() else { return };
@@ -522,6 +540,16 @@ impl Watch {
 
 /// The right-hand note card. Pass a path to start watching it, or `None` to start empty.
 pub fn pane(initial: Option<PathBuf>) -> gtk::Box {
+    build(initial, false)
+}
+
+/// A generated path comes from numeric IDs, never from a file chooser.
+/// Refuse links even on the first load of this note.
+pub fn generated(initial: Option<PathBuf>) -> gtk::Box {
+    build(initial, true)
+}
+
+fn build(initial: Option<PathBuf>, generated: bool) -> gtk::Box {
     load_style();
     let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
     card.add_css_class("card");
@@ -674,13 +702,13 @@ pub fn pane(initial: Option<PathBuf>) -> gtk::Box {
         if let Some(parent) = button.root().and_downcast::<gtk::Window>() {
             crate::redmine_window::browse(&parent, move |path| {
                 if let Some(watch) = weak.upgrade() {
-                    watch.select(path);
+                    watch.open_path(path, true);
                 }
             });
         }
     });
     if let Some(path) = initial {
-        watch.select(path);
+        watch.open_path(path, generated);
     }
     // The card owns the watch state. Closing the window disposes the card, which stops
     // the monitor, cancels a pending reload and invalidates reads still in flight.
@@ -855,6 +883,19 @@ mod tests {
             assert!(matches!(load(&note), Err(NoteError::Unreadable(_))));
         }
         fs::set_permissions(&note, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    #[test]
+    fn imported_paths_must_not_follow_a_link_on_first_open() {
+        let t = Temp::new("generated");
+        let real = t.file("real.md", b"private");
+        let link = t.0.join("1842.md");
+        symlink(&real, &link).unwrap();
+        assert_eq!(pin_generated(&link), Err(NoteError::Link));
+        assert_eq!(pin_generated(&real), Ok(real));
+        let folder = t.0.join("Generated");
+        symlink(&t.0, &folder).unwrap();
+        assert_eq!(pin_generated(&folder.join("real.md")), Err(NoteError::Link));
     }
 
     #[test]

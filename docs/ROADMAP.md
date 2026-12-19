@@ -13,7 +13,7 @@ Workbench is an experimental Linux workspace. The goal is to put a Redmine issue
 
 ## Status
 
-**Phase 5 is ready to try.** The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Terminal screens and notes stay read-only. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The live project graph is next. The default sample and the browser still use fictional data.
+**Phase 6 is ready to try.** The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Terminal screens and notes stay read-only. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The [Agent map](../README.md#explore-the-live-agent-map) connects live Herdr panes to saved issues and generated notes. The default sample and the browser still use fictional data.
 
 | Simulated in V3 | Becomes real in |
 | --- | --- |
@@ -73,11 +73,12 @@ Start Claude Code, Codex, Fish, Gemini, Antigravity or OpenCode in a new backgro
 
 ### 6 · Live project, issue, agent and note graph
 
-Connect projects, issues, agent sessions and notes using verified relationships.
+The animated ring and tree use the selected projects and issues in the last successful Redmine import. Link a pane explicitly. Links persist locally and are scoped to the server, vault, session, pane and terminal.
 
-- Selecting a node opens the intended agent and note in Focus, read-only.
-- Disconnected or reused pane IDs never gain control.
-- The overview (project ring) and the detail (project tree) both have a keyboard path through the attention list.
+- A project opens its branches. Choosing an issue, agent or note opens the matching pair in read-only Focus. Unlinked items open independently.
+- Opening a saved pair rechecks the issue and link. A disconnected terminal keeps its identity. A reused pane ID cannot inherit the old link.
+- **Ctrl+M** opens the map, **Ctrl+K** searches the list and **Ctrl+Shift+A** reaches Agent activity. Changes in agent activity reorder the attention list while branch positions stay stable.
+- A private [graph fixture](../native/tests/map-fixture.sh) exercises the workflow with fictional projects and a temporary Herdr session.
 
 ## Not planned
 

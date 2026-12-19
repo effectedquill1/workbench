@@ -167,3 +167,42 @@ button.agent-option:hover { background: rgba(130, 155, 184, .17); }
 button.agent-option:checked { color: #c0fae5; background: rgba(84, 191, 159, .17); border-color: #82d6b9; }
 .launch-controls { border-top: 1px solid rgba(232, 239, 246, .10); padding-top: 16px; }
 .launch-controls button { padding: 8px 15px; }
+
+/* Live agent map */
+.map { padding: 18px 20px 10px; }
+.map .map-board, .map .map-activity { background-color: rgba(13, 20, 32, .73); }
+.map .map-activity { min-width: 332px; background-color: rgba(13, 20, 32, .84); }
+.map .map-intro { padding: 0 6px; }
+.map .map-rows { margin: 8px 12px 16px; }
+.map .activity-heading { font-size: 13px; font-weight: 600; letter-spacing: 1px; margin: 13px 12px 3px; }
+.map button.issue { padding: 10px 12px; }
+.map button.issue.blocked { background: rgba(130, 60, 72, .19); }
+.map button.issue.blocked:hover { background: rgba(166, 75, 88, .27); }
+.map button.issue.blocked image { color: #ffb1b7; }
+.map .map-pager { padding: 6px 16px; min-height: 38px; border-top: 1px solid rgba(232, 239, 246, .09); }
+.map button.map-node {
+  background: linear-gradient(160deg, rgba(33, 45, 66, .98), rgba(16, 23, 37, .98));
+  border: 1px solid rgba(200, 219, 251, .44); border-radius: 13px;
+  color: #f5f9ff; padding: 4px 9px; box-shadow: 0 7px 20px rgba(3, 8, 20, .36), inset 0 1px rgba(255,255,255,.04);
+  transition: transform 160ms cubic-bezier(.23, 1, .32, 1), box-shadow 160ms ease;
+}
+.map .node-title { font-size: 16px; font-weight: 600; }
+.map .node-detail { color: #c0ccdb; font-size: 13px; }
+.map button.map-node.sky { border-color: #89bdf0; color: #b4d9ff; }
+.map button.map-node.apricot { border-color: #efb271; color: #ffcd99; }
+.map button.map-node.mint { border-color: #85ddc2; color: #a6f0da; }
+.map button.map-node.blocked { border-color: #fb9aa7; background: linear-gradient(150deg, #402932, #221c29); }
+.map button.map-node.blocked .node-detail { color: #ffc0c8; }
+.map button.map-node.file { border-color: #aa95cb; color: #d7c1fc; border-radius: 10px; }
+.map .map-node.file .node-title { font: 14px "JetBrains Mono", monospace; }
+.map .map-node.satellite .node-title { font-size: 15px; }
+.map button.map-node.hub {
+  border-radius: 100px; border: 3px solid #a5d9f4;
+  background: radial-gradient(circle at 50% 25%, #29405a, #131e2e 80%);
+  box-shadow: 0 0 0 7px rgba(138, 213, 253, .14), 0 0 30px rgba(114, 201, 253, .24);
+}
+.map .map-node.hub .node-title { font-size: 27px; }
+.map button.map-node:hover { transform: scale(1.04); box-shadow: 0 0 0 3px rgba(211,237,255,.22), 0 8px 26px rgba(0,0,0,.46); }
+.map button.map-node:focus-visible { outline-offset: 4px; }
+.map button.map-node:active { transform: scale(.98); }
+.map button.map-node:disabled { opacity: .60; }

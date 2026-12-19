@@ -4,15 +4,17 @@ A Linux desktop for following a Herdr terminal and an Obsidian Markdown note sid
 
 **[Live observer](#observe-a-local-session)** follows one Herdr pane and one file you choose. You can [start a new tool](#start-and-reconnect-tools) or find agents that need you. Terminal screens and notes stay read-only. Click **Observe live** in the sample window to connect.
 
+**[Agent map](#explore-the-live-agent-map)** connects imported Redmine projects, their generated Obsidian notes and the Herdr panes you link. Press **Ctrl+M** in the live observer.
+
 **[Redmine import](#bring-redmine-issues-into-obsidian)** lets you select projects, preview changes and save Markdown into a vault. Open **Issues** in the observer to search the last import offline.
 
 **[Shell lab](#try-the-shell-lab)** provides a disposable Bash for testing keyboard input, paste and resizing. It has its own terminal and never routes keys to a Herdr session.
 
 **Offline preview** remains the default. Six fictional issues connect three sample projects with Claude Code, Codex and Fish sessions. Typing echoes locally in the sample. The browser preview is entirely offline. The Redmine importer and disposable shell are separate desktop tools. See the [roadmap](docs/ROADMAP.md) for future work.
 
-![Live observer with four example Herdr panes, a review waiting for input and a Markdown note](docs/images/activity.png)
+![Native agent map with three example projects and four Herdr panes](docs/images/live-ring.png)
 
-[New tab dialog](docs/images/launch.png) · [Offline native Desk](docs/images/native.png) · [Roadmap](docs/ROADMAP.md)
+[Live Focus](docs/images/live-focused.png) · [New tab dialog](docs/images/launch.png) · [Offline native Desk](docs/images/native.png) · [Roadmap](docs/ROADMAP.md)
 
 ## Try the browser preview
 
@@ -40,7 +42,7 @@ Use **Export Markdown** to keep a browser draft before reloading. Drafts and set
 
 ## Run the Rust desktop preview
 
-The native application implements Desk and Focus with GTK4, VTE and GtkSourceView 5. The animated map, floating terminal, usage chart, appearance controls, export and sync simulation are browser features.
+The native application implements Desk, Focus and the animated Agent map with GTK4, VTE and GtkSourceView 5. The floating terminal, usage chart, appearance controls, export and sync simulation are browser features.
 
 Use a recent stable Rust toolchain with Rust 2024 edition support and the development packages for GTK 4.12 or newer, VTE for GTK4 and GtkSourceView 5. On Ubuntu 24.04 the native libraries can be installed with the following command.
 
@@ -92,6 +94,20 @@ Open at least one workspace in the local Herdr session first. Workbench lists th
 Install the tools you want and make their executables available on the desktop app’s `PATH`. The presets are Claude Code (`claude`), Codex (`codex`), Fish (`fish`), Gemini (`gemini`), Antigravity (`agy`) and OpenCode (`opencode`). Workbench resolves the executable from absolute search directories and passes the project folder separately. Tool dependencies must be available to the Herdr server.
 
 The [launch request](native/schema/herdr-0.9.1-launch.json) uses `layout.apply` with a single executable and no existing tab or pane ID. No prompt, note, startup flags or approval answers are sent. **Reply to prompts in Herdr.** If Workbench cannot verify a launch, check Herdr before starting again. It never retries the request automatically.
+
+### Explore the live agent map
+
+Press **Ctrl+M** in the live observer. Before your first import, the ring shows Herdr panes. After you [import Redmine projects](#bring-redmine-issues-into-obsidian), the ring shows projects, issue counts and up to two linked panes per project. The activity list includes every pane. Herdr activity updates live. Opening the map or clicking **Refresh** reads the latest saved import, including changes made by the background timer.
+
+1. Click **Link pane**, choose a running pane, then search by project, title or exact issue number such as `#1842`. Select an issue and confirm **Link**. Each pane can follow one issue. Several panes can follow the same issue. Reopen the dialog to **Replace** or **Unlink**.
+2. Open a project to see its tree. Page through up to three branches at a time. Choose an issue, agent or Markdown node to open that pair in **Focus**. An unlinked issue opens just its generated note. An unlinked pane opens just its screen.
+3. Press **Ctrl+K** for the searchable list. Enter opens the first result. Use **Ctrl+Shift+A** to reach Agent activity from either the ring or the tree. Blocked agents come first. Tab and Enter work on individual nodes. Escape goes back to the ring, then Desk.
+
+| [Issue tree](docs/images/live-tree.png) | [Linked terminal and note](docs/images/live-focused.png) |
+| --- | --- |
+| ![Example project with two linked agents and one unlinked issue](docs/images/live-tree.png) | ![A read-only agent screen beside the generated note for issue 1842](docs/images/live-focused.png) |
+
+The [link dialog](docs/images/live-link.png) saves only hashed session, pane and terminal identities with numeric project and issue IDs. The file is private to your user under `$XDG_STATE_HOME/workbench` (normally `~/.local/state/workbench`), scoped to the Redmine server and vault. A reused pane ID requires a new link. Opening a linked pair checks the latest saved import and link again. Workbench never infers a link from a tab name or sends note contents to a tool.
 
 ### Try the shell lab
 
@@ -176,6 +192,12 @@ native/tests/herdr-fixture.sh native/target/debug/workbench-preview
 ```
 
 Watch the counter advance and the note change to revision 2. Resize the window, try typing in the terminal and close it. The fixture checks for unexpected input and size changes, verifies that the same process survived, then stops its temporary server. It uses a private temporary home directory.
+
+Try the graph with three fictional projects, a local vault and one simulated blocked agent. This uses the same isolated Herdr fixture plus Python 3. Follow the printed steps to open Focus and change a link. Screenshots here use fictional data.
+
+```sh
+native/tests/map-fixture.sh native/target/debug/workbench-preview
+```
 
 To test launching a new tab, run the following from a Bash shell. This test uses a stand-in executable in a private Herdr session. It checks the folder, single launch, lack of input, original focus and survival of both processes.
 

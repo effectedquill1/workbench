@@ -1,5 +1,6 @@
 //! The observer owns a VTE display only. It never attaches a PTY to it.
 mod launcher;
+mod map;
 
 use super::{
     Application, ApplicationWindow, Button, Label, Orientation, Pane,
@@ -12,13 +13,17 @@ use super::{
 };
 use sourceview5::prelude::*;
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     rc::Rc,
     time::{Duration, Instant},
 };
 use vte4::TerminalExt;
 
 struct Observer {
+    map: OnceCell<Rc<map::Map>>,
+    pages: gtk::Stack,
+    rail: Pane,
+    split: gtk::Paned,
     client: RefCell<Client>,
     generation: Cell<u64>,
     next: Cell<Instant>,
@@ -69,6 +74,9 @@ impl Observer {
     }
 
     fn rebuild(self: &Rc<Self>) {
+        if let Some(map) = self.map.get() {
+            map.inventory_changed();
+        }
         let client = self.client.borrow();
         let selected = client.target.as_ref();
         self.clear.set_visible(selected.is_some());
@@ -264,7 +272,7 @@ impl Observer {
                 self.empty.set_label(if self.panes.borrow().is_empty() {
                     "No panes in this session"
                 } else {
-                    "Select a pane to view its screen"
+                    "Select a pane in Desk or Agent map to view its screen"
                 });
                 self.set_status("No pane selected", "idle");
                 1200
@@ -334,7 +342,9 @@ pub fn open(app: &Application, opts: Options) {
     let head = row("head", 12);
     head.append(&logo());
     head.append(&label("Workbench", "brand"));
-    head.append(&flexible(label(" /    Live observer", "sub")));
+    let modes = row("views", 2);
+    head.append(&modes);
+    head.append(&flexible(label("", "sub")));
     head.append(&label("Session", "sub"));
     let session = gtk::Entry::builder()
         .text(&opts.session)
@@ -354,7 +364,13 @@ pub fn open(app: &Application, opts: Options) {
 
     let body = row("workspace", 0);
     body.set_vexpand(true);
-    root.append(&body);
+    let pages = gtk::Stack::builder()
+        .vexpand(true)
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .transition_duration(180)
+        .build();
+    pages.add_named(&body, Some("desk"));
+    root.append(&pages);
     let rail = Pane::new(Orientation::Vertical, 0);
     rail.set_css_classes(&["rail", "sidebar", "inventory"]);
     rail.set_hexpand(false);
@@ -453,11 +469,16 @@ pub fn open(app: &Application, opts: Options) {
         "Read only   ·   Reply to prompts in Herdr. Closing this window leaves your tabs running.",
         "hint",
     )));
-    foot.append(&label("Ctrl K    Find pane", "hint"));
+    foot.append(&label("Ctrl M    Map", "hint"));
+    foot.append(&label("Ctrl K    Find", "hint"));
     foot.append(&label("Ctrl Q    Close observer", "hint"));
     root.append(&foot);
 
     let view = Rc::new(Observer {
+        map: OnceCell::new(),
+        pages,
+        rail,
+        split,
         client: RefCell::new(Client::new(
             opts.session,
             opts.pane.map(|id| Selection { id, terminal: None }),
@@ -484,6 +505,8 @@ pub fn open(app: &Application, opts: Options) {
         scroll,
     });
     let weak = Rc::downgrade(&view);
+    let graph = map::Map::mount(&view, &win, &modes);
+    view.map.set(graph).ok().unwrap();
     let parent = win.downgrade();
     view.launch.connect_clicked(move |_| {
         if let (Some(view), Some(win)) = (weak.upgrade(), parent.upgrade()) {
@@ -521,6 +544,14 @@ pub fn open(app: &Application, opts: Options) {
     let weak = Rc::downgrade(&view);
     find.connect_activate(move |_, _| {
         if let Some(view) = weak.upgrade() {
+            if let Some(map) = view.map.get()
+                && map.find()
+            {
+                return;
+            }
+            if let Some(map) = view.map.get() {
+                map.desk();
+            }
             view.search.grab_focus();
             view.search.select_region(0, -1);
         }

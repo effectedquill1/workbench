@@ -16,6 +16,7 @@ mod activity;
 mod cli;
 mod fixtures;
 mod gate;
+mod geometry;
 mod herdr;
 mod lab;
 mod note;
