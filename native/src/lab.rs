@@ -3,7 +3,9 @@ use super::{
     Application, ApplicationWindow, Button, Label, Orientation, Pane, flexible,
     gate::{Gate, Permit, State},
     gdk::{self, Key, ModifierType as Mods},
-    glib, icon, label, logo, pango,
+    glib, icon,
+    keys::{control_key, single_line},
+    label, logo, pango,
     pty::{Shell, Size},
     row,
 };
@@ -14,16 +16,6 @@ use std::{
     time::{Duration, Instant},
 };
 use vte4::TerminalExt;
-
-const MAX_TEXT: usize = 1024;
-
-fn single_line(text: &str) -> bool {
-    !text.is_empty()
-        && text.len() <= MAX_TEXT
-        && !text
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-}
 
 struct Lab {
     window: glib::WeakRef<ApplicationWindow>,
@@ -315,28 +307,6 @@ impl Lab {
     }
 }
 
-fn control_key(key: Key, mods: Mods) -> Option<Vec<u8>> {
-    if mods.contains(Mods::CONTROL_MASK) {
-        let c = key.to_lower().to_unicode()?;
-        return c.is_ascii_lowercase().then(|| vec![c as u8 - b'a' + 1]);
-    }
-    let seq: &[u8] = match key {
-        Key::Return | Key::KP_Enter => b"\r",
-        Key::BackSpace => b"\x7f",
-        Key::Tab => b"\t",
-        Key::Escape => b"\x1b",
-        Key::Up => b"\x1b[A",
-        Key::Down => b"\x1b[B",
-        Key::Right => b"\x1b[C",
-        Key::Left => b"\x1b[D",
-        Key::Home => b"\x1b[H",
-        Key::End => b"\x1b[F",
-        Key::Delete => b"\x1b[3~",
-        _ => return None,
-    };
-    Some(seq.to_vec())
-}
-
 fn button(name: &str, style: &str, hint: &str) -> Button {
     let b = Button::with_label(name);
     b.add_css_class(style);
@@ -542,37 +512,4 @@ pub fn open(app: &Application) {
         lab.shell.take();
     });
     window.present();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn paste_never_includes_an_enter_or_a_terminal_control() {
-        assert!(single_line("echo 'ğüşiİçÖ'"));
-        assert!(single_line(&"a".repeat(MAX_TEXT)));
-        for text in [
-            "",
-            "test\n",
-            "a\rb",
-            "a\tb",
-            "\x1b[3~",
-            "\x7f",
-            "\u{85}",
-            "\u{2028}",
-            "\u{2029}",
-            &"ş".repeat(MAX_TEXT),
-        ] {
-            assert!(!single_line(text));
-        }
-    }
-
-    #[test]
-    fn special_keys_do_not_duplicate_text_input() {
-        assert_eq!(control_key(Key::Return, Mods::empty()), Some(vec![13]));
-        assert_eq!(control_key(Key::c, Mods::CONTROL_MASK), Some(vec![3]));
-        assert_eq!(control_key(Key::Left, Mods::empty()).unwrap(), b"\x1b[D");
-        assert_eq!(control_key(Key::a, Mods::empty()), None);
-    }
 }

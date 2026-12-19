@@ -18,6 +18,7 @@ mod fixtures;
 mod gate;
 mod geometry;
 mod herdr;
+mod keys;
 mod lab;
 mod note;
 mod observe;
