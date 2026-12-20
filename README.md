@@ -96,6 +96,8 @@ In **Desk** or **Focus**, check the selected session, tab and pane. Click **Take
 
 Control requires local Herdr 0.9.1 on Linux. Workbench verifies the terminal ID and reads the current grid size using the shell’s local PTY via `/proc`. It opens a Herdr `terminal session control` stream for that exact terminal and waits for a complete matching screen before accepting keys. A busy terminal, unverifiable size or invalid stream leaves input off. Workbench never requests a takeover or replays keys after release.
 
+When Herdr’s own interface is open, Herdr 0.9.1 temporarily clears the PTY’s pixel dimensions during control and restores them on release. The row and column counts stay the same. Programs that handle resize signals may redraw or lose pixel-based sizing temporarily.
+
 ### Start and reconnect tools
 
 Open at least one workspace in the local Herdr session first. Workbench lists the panes without reading their screens until you choose one.
@@ -206,7 +208,7 @@ native/tests/herdr-fixture.sh native/target/debug/workbench-preview
 
 Watch the counter advance and the note change to revision 2. Resize the window, leave control off, try typing in the terminal and close it. The fixture checks for unexpected input and size changes, verifies that the same process survived, then stops its temporary server. It uses a private temporary home directory.
 
-To check live control, use the private keyboard fixture. It runs a byte counter in place of a shell on a separate Xvfb display. It requires Herdr 0.9.1, Xvfb, xauth, xdotool and system Python 3.11+ with PyGObject and GTK 4. Set `WB_TEST_IDLE=1` to include the full 60-second timeout.
+To check live control, use the private keyboard fixture. It runs a byte counter in place of a shell on a separate Xvfb display. It requires Herdr 0.9.1, Xvfb, xauth, xdotool and system Python 3.11+ with PyGObject and GTK 4. Set `WB_TEST_IDLE=1` to include the full 60-second timeout. Set `WB_TEST_TUI=1` to run alongside a private Herdr interface and verify both the text grid and restoration of pixel dimensions.
 
 ```sh
 native/tests/herdr-control.sh native/target/debug/workbench-preview

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Private Linux GUI test. Requires Herdr 0.9.1, Python 3.11+ with GTK 4 GI,
-# Xvfb, xauth and xdotool. Set WB_TEST_IDLE=1 to test the 60s timer.
+# Xvfb, xauth and xdotool. WB_TEST_IDLE=1 tests the 60s timer.
+# WB_TEST_TUI=1 keeps Herdr’s own interface open on a private pseudo-terminal.
 #   native/tests/herdr-control.sh native/target/debug/workbench-preview
 set -euo pipefail
 umask 077
@@ -21,7 +22,7 @@ printf '[update]\nversion_check = false\nmanifest_check = false\n' > .config/her
 # This is the entire pane process. It never executes input or saves the bytes.
 cat > catcher <<'CATCHER'
 #!/usr/bin/python3 -I
-import os, signal, tty
+import os, signal, termios, tty
 from pathlib import Path
 
 tty.setraw(0)
@@ -29,7 +30,10 @@ expected = "alpha\rbeta\rgamma\rdelta\rışıkşeok\rz".encode()
 seen = 0
 def resized(*_):
     if Path("watch").exists():
-        Path("resized").touch()
+        # Herdr may change only the pixel fields when its TUI is attached.
+        # In headless mode even a signal without a grid change is unexpected.
+        if Path("watch").read_text() != str(termios.tcgetwinsize(0)):
+            Path("resized").touch()
 signal.signal(signal.SIGWINCH, resized)
 Path("ready").write_text(str(os.getpid()))
 print("Private keyboard fixture", flush=True)
@@ -45,8 +49,8 @@ env -i HOME="$root" XDG_CONFIG_HOME="$root/.config" XDG_RUNTIME_DIR="$root/run" 
     PATH="$root/bin:/usr/bin:/bin" SHELL="$root/catcher" TERM=xterm-256color LANG=C.UTF-8 \
     GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null \
-    xvfb-run -a -s '-screen 0 1720x1040x24' python3 -I - "$viewer" "${WB_TEST_IDLE:-0}" <<'PY'
-import json, os, signal, subprocess as sp, sys, termios, time
+    xvfb-run -a -s '-screen 0 1720x1040x24' python3 -I - "$viewer" "${WB_TEST_IDLE:-0}" "${WB_TEST_TUI:-0}" <<'PY'
+import fcntl, json, os, pty, signal, struct, subprocess as sp, sys, termios, threading, time
 from pathlib import Path
 import gi
 gi.require_version("Gtk", "4.0")
@@ -56,13 +60,14 @@ if not os.environ["DISPLAY"].startswith(":") or not Gtk.init_check():
     sys.exit("Private X display unavailable")
 clipboard = Gdk.Display.get_default().get_clipboard()
 test_idle = sys.argv[2] == "1"
+test_tui = sys.argv[3] == "1"
 
 root = Path.cwd()
 session = "wb-" + root.name.rsplit("-", 1)[1]
 socket = root / ".config/herdr/sessions" / session / "herdr.sock"
 herdr = ["herdr", "--session", session]
 silent = dict(stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-app = owner = None
+app = owner = tui = None
 
 def wait_for(check, phase):
     for _ in range(100):
@@ -112,10 +117,17 @@ def take_and_type(word, count):
     key("Return")
     expect(count, "delivery of " + word)
 
+def drain(master):
+    try:
+        while os.read(master, 65536):
+            pass
+    except OSError:  # slave closed
+        pass
+
 def dimensions(pid):
     fd = os.open(f"/proc/{pid}/fd/0", os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
     try:
-        return termios.tcgetwinsize(fd)
+        return struct.unpack("4H", fcntl.ioctl(fd, termios.TIOCGWINSZ, bytes(8)))
     finally:
         os.close(fd)
 
@@ -134,8 +146,17 @@ try:
     wait_for(Path("ready").exists, "byte catcher startup")
     time.sleep(.5)
     pid = int(Path("ready").read_text())
-    rows, cols = dimensions(pid)
-    Path("watch").touch()
+    if test_tui:
+        master, slave = pty.openpty()
+        termios.tcsetwinsize(slave, (45, 156))
+        tui = sp.Popen(herdr, stdin=slave, stdout=slave, stderr=slave)
+        os.close(slave)
+        threading.Thread(target=drain, args=(master,), daemon=True).start()
+        wait_for(lambda: all(dimensions(pid)[2:]), "TUI pixel geometry")
+        time.sleep(.5)
+    initial = dimensions(pid)
+    rows, cols = initial[:2]
+    Path("watch").write_text(str((rows, cols)) if test_tui else "")
     app = sp.Popen([sys.argv[1], "--observe", "--session", session, "--pane", pane], **silent)
     win = xdo("search", "--sync", "--onlyvisible", "--all", "--pid", str(app.pid),
               "--name", "^Workbench · Live observer$")
@@ -244,16 +265,22 @@ try:
         sys.exit("Original terminal did not survive")
     if cli("pane", "process-info", "--pane", pane)["process_info"]["shell_pid"] != pid:
         sys.exit("Pane process changed")
-    if Path("resized").exists() or dimensions(pid) != (rows, cols):
-        sys.exit("PTY geometry changed")
+    if test_tui and tui.poll() is not None:
+        sys.exit("Original Herdr interface exited")
+    wait_for(lambda: dimensions(pid) == initial, "restoring PTY dimensions")
+    if Path("resized").exists():
+        sys.exit("Unexpected PTY resize")
     print("PASS: observe, busy refusal, typing, release, blur, map, paste guards, composition, "
-          "disconnect, reconnect, " + ("idle, " if test_idle else "") + "close and unchanged PTY")
+          "disconnect, reconnect, " + ("idle, " if test_idle else "") + "close and unchanged grid"
+          + (" with Herdr TUI attached" if test_tui else ""))
 finally:
     signal.alarm(0)
-    for process in (app, owner):
+    for process in (app, owner, tui):
         if process and process.poll() is None:
             process.kill()
             process.wait()
+    if tui:
+        os.close(master)
     if socket.is_socket():
         try:
             sp.run([*herdr, "server", "stop"], timeout=3, **silent)
