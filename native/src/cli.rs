@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 const MAX_ID_LEN: usize = 128;
 const MAX_NOTE_PATH_BYTES: usize = 4096;
 
-/// Usage and option reference for the Workbench read-only observer CLI.
+/// Usage and option reference for the Workbench observer CLI.
 pub const HELP: &str = "\
 Workbench — terminal and note workspace
 
@@ -16,7 +16,7 @@ Usage:
 
 Modes:
   (no arguments)      Start the offline sample preview.
-  --observe           Start live read-only observation (sends no keys or resize).
+  --observe           Start read-only. Choose Take control to type in Herdr.
   --shell-lab         Start a disposable local Bash in Bubblewrap (use alone).
   -h, --help          Show this help text (must be used alone).
 
@@ -27,7 +27,7 @@ Observe options (require --observe):
   --note PATH         Markdown note file path to watch.
 ";
 
-/// Configuration for live read-only observation mode.
+/// Configuration for live observation mode.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
     pub session: String,

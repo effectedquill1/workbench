@@ -1,4 +1,5 @@
 //! The observer owns a VTE display only. It never attaches a PTY to it.
+mod control;
 mod launcher;
 mod map;
 
@@ -20,6 +21,7 @@ use std::{
 use vte4::TerminalExt;
 
 struct Observer {
+    control: OnceCell<Rc<control::Control>>,
     map: OnceCell<Rc<map::Map>>,
     pages: gtk::Stack,
     rail: Pane,
@@ -48,7 +50,14 @@ struct Observer {
 }
 
 impl Observer {
+    fn control(&self) -> &Rc<control::Control> {
+        self.control
+            .get()
+            .expect("control is wired before the first poll")
+    }
+
     fn select(self: &Rc<Self>, session: String, target: Option<Selection>) {
+        self.control().reset();
         // Ignore any old session's in-flight reply. Never show a frame from a
         // previous selection under the new title, even during a disconnect.
         self.generation.set(self.generation.get() + 1);
@@ -185,6 +194,7 @@ impl Observer {
     }
 
     fn reconnect(&self) {
+        self.control().reset();
         // Preserve the pinned identity and stale frame. Re-discover the socket
         // and invalidate any in-flight poll without launching another process.
         let mut client = self.client.borrow_mut();
@@ -202,6 +212,7 @@ impl Observer {
     }
 
     fn problem(&self, error: Problem) {
+        self.control().reset();
         if let Some(last) = self.received.get() {
             self.set_status(
                 &format!(
@@ -217,22 +228,31 @@ impl Observer {
         }
     }
 
+    fn set_grid(&self, cols: i64, rows: i64) {
+        self.grid.set_label(&format!("{} × {}", cols, rows));
+        // Size the local canvas to the remote grid. The viewport scrolls
+        // independently when the window is smaller than the terminal.
+        self.terminal.set_size(cols, rows);
+        self.terminal.set_size_request(
+            (self.terminal.char_width() * cols) as i32 + 6,
+            (self.terminal.char_height() * rows) as i32 + 6,
+        );
+    }
+
     fn display(&self, frame: Frame) {
         self.received.set(Some(Instant::now()));
+        self.control().verified();
+        // Keep checking the pinned identity during control. Only the attached
+        // stream may paint the display until the grant ends.
+        if self.control().streaming() {
+            return;
+        }
         self.set_status("Live   ·   Visible screen", "working");
         if self.last.borrow().as_ref() == Some(&frame) {
             return;
         }
         let first = self.last.borrow().is_none();
-        self.grid
-            .set_label(&format!("{} × {}", frame.cols, frame.rows));
-        // Size the local canvas to the remote grid. The viewport scrolls
-        // independently when the window is smaller than the terminal.
-        self.terminal.set_size(frame.cols, frame.rows);
-        self.terminal.set_size_request(
-            (self.terminal.char_width() * frame.cols) as i32 + 6,
-            (self.terminal.char_height() * frame.rows) as i32 + 6,
-        );
+        self.set_grid(frame.cols, frame.rows);
         self.screens.set_visible_child_name("screen");
         self.terminal
             .feed(format!("\x1b[2J\x1b[H\x1b[3J\x1b[?25l{}", frame.text).as_bytes());
@@ -356,8 +376,10 @@ pub fn open(app: &Application, opts: Options) {
     let connect = action("Connect");
     connect.set_tooltip_text(Some("List panes in a local Herdr session"));
     head.append(&connect);
-    head.append(&icon("changes-prevent"));
-    head.append(&label("Read only", "sub"));
+    let lock = icon("changes-prevent");
+    head.append(&lock);
+    let mode = label("Read only", "sub");
+    head.append(&mode);
     head.append(&crate::lab::launcher(app));
     head.append(&crate::redmine_window::launcher(app));
     root.append(&head);
@@ -440,6 +462,8 @@ pub fn open(app: &Application, opts: Options) {
     let terminal = vte4::Terminal::new();
     terminal.set_input_enabled(false);
     terminal.set_audible_bell(false);
+    terminal.set_cursor_blink_mode(vte4::CursorBlinkMode::Off);
+    terminal.set_color_cursor(Some(&gdk::RGBA::parse("#ffbd75").unwrap()));
     terminal.set_scrollback_lines(0);
     terminal.set_font(Some(&pango::FontDescription::from_string(
         "JetBrains Mono 10.5",
@@ -465,16 +489,15 @@ pub fn open(app: &Application, opts: Options) {
     split.set_end_child(Some(&notes));
     body.append(&split);
     let foot = row("footer", 12);
-    foot.append(&flexible(label(
-        "Read only   ·   Reply to prompts in Herdr. Closing this window leaves your tabs running.",
-        "hint",
-    )));
+    let hint = flexible(label("", "hint"));
+    foot.append(&hint);
     foot.append(&label("Ctrl M    Map", "hint"));
     foot.append(&label("Ctrl K    Find", "hint"));
     foot.append(&label("Ctrl Q    Close observer", "hint"));
     root.append(&foot);
 
     let view = Rc::new(Observer {
+        control: OnceCell::new(),
         map: OnceCell::new(),
         pages,
         rail,
@@ -505,6 +528,8 @@ pub fn open(app: &Application, opts: Options) {
         scroll,
     });
     let weak = Rc::downgrade(&view);
+    let control = control::Control::mount(&view, &win, &card, &bottom, lock, mode, hint);
+    view.control.set(control).ok().unwrap();
     let graph = map::Map::mount(&view, &win, &modes);
     view.map.set(graph).ok().unwrap();
     let parent = win.downgrade();
@@ -603,6 +628,7 @@ pub fn open(app: &Application, opts: Options) {
     view.start();
     // The window owns the only long-lived strong reference to this state.
     win.connect_destroy(move |_| {
+        view.control().reset();
         view.generation.set(view.generation.get() + 1);
         view.last.take();
         view.terminal.reset(true, true);

@@ -4,13 +4,15 @@ use serde_json::{Value, json};
 const MAX_WIDTH: u64 = 640;
 const MAX_HEIGHT: u64 = 300;
 const MAX_ENCODED_BYTES: usize = 4 * 1024 * 1024;
-const MAX_LINE_BYTES: usize = MAX_ENCODED_BYTES + 64 * 1024;
+pub const MAX_LINE_BYTES: usize = MAX_ENCODED_BYTES + 64 * 1024;
 const MAX_INPUT_BYTES: usize = 1024;
+
+type Frame = (u64, (u16, u16), Vec<u8>);
 
 /// Parses and validates a single Herdr `terminal.frame` JSON line.
 ///
-/// Returns `(seq, decoded_bytes)` on success, leaving ANSI handling to the caller.
-pub fn frame(line: &[u8], previous: Option<u64>) -> Option<(u64, Vec<u8>)> {
+/// Returns `(seq, dimensions, decoded_bytes)` on success, leaving ANSI handling to the caller.
+pub fn frame(line: &[u8], previous: Option<u64>) -> Option<Frame> {
     if line.is_empty() || line.len() > MAX_LINE_BYTES {
         return None;
     }
@@ -60,7 +62,7 @@ pub fn frame(line: &[u8], previous: Option<u64>) -> Option<(u64, Vec<u8>)> {
         return None;
     }
 
-    Some((seq, decoded))
+    Some((seq, (width as u16, height as u16), decoded))
 }
 
 /// Encodes non-empty terminal input (`<= 1024` bytes) as a newline-terminated JSON command.
@@ -102,17 +104,23 @@ mod tests {
     fn valid_frame_sequence_and_raw_bytes() {
         let first_payload = b"\x1b[2Jhello \xc4\x9f";
         let line1 = make_frame(true, 119, 40, 1, first_payload);
-        assert_eq!(frame(&line1, None), Some((1, first_payload.to_vec())));
+        assert_eq!(
+            frame(&line1, None),
+            Some((1, (119, 40), first_payload.to_vec()))
+        );
 
         // Trailing newline is optional; incremental frames may set full=false or full=true.
         let line2 = make_frame(false, 1, 1, 2, b"");
         assert_eq!(
             frame(&line2[..line2.len() - 1], Some(1)),
-            Some((2, Vec::new()))
+            Some((2, (1, 1), Vec::new()))
         );
 
         let line3 = make_frame(true, MAX_WIDTH, MAX_HEIGHT, 3, b"\x00\xff");
-        assert_eq!(frame(&line3, Some(2)), Some((3, vec![0x00, 0xff])));
+        assert_eq!(
+            frame(&line3, Some(2)),
+            Some((3, (640, 300), vec![0x00, 0xff]))
+        );
     }
 
     #[test]
@@ -184,7 +192,7 @@ mod tests {
         // Exact 4 MiB encoded limit (3 MiB raw -> 4 MiB base64).
         let max_raw = vec![b'x'; 3 * 1024 * 1024];
         let ok_line = make_frame(true, 80, 24, 1, &max_raw);
-        let (seq, decoded) = frame(&ok_line, None).expect("4 MiB encoded should succeed");
+        let (seq, _, decoded) = frame(&ok_line, None).expect("4 MiB encoded should succeed");
         assert_eq!(seq, 1);
         assert_eq!(decoded.len(), max_raw.len());
 

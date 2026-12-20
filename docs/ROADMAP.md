@@ -13,11 +13,11 @@ Workbench is an experimental Linux workspace. The goal is to put a Redmine issue
 
 ## Status
 
-**Phase 6 is ready to try.** The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Terminal screens and notes stay read-only. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The [Agent map](../README.md#explore-the-live-agent-map) connects live Herdr panes to saved issues and generated notes. The default sample and the browser still use fictional data.
+**Phase 7 is ready to try.** The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Open a terminal read-only and [take control](../README.md#type-in-a-live-terminal) to type in it. Edit notes in Obsidian. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The [Agent map](../README.md#explore-the-live-agent-map) connects live Herdr panes to saved issues and generated notes. The default sample and the browser still use fictional data.
 
 | Simulated in V3 | Becomes real in |
 | --- | --- |
-| Sample terminal screens and local echo after Take control | Phase 2 (observe), Phase 3 (disposable Bash only) |
+| Sample terminal screens and local echo after Take control | Phase 2 (observe), Phase 3 (disposable Bash), Phase 7 (live Herdr) |
 | Editable notes held in memory | Phase 2 (read), Phase 4 (generated summaries only). Personal editing stays in Obsidian. |
 | Issue list, Redmine summary and sync preview | Phase 4 |
 | Agent states including Working, Needs you and Idle | Phase 2 (Herdr status), Phase 5 (lifecycle) |
@@ -46,7 +46,7 @@ Follow one Herdr pane in VTE and watch one chosen Markdown file. Run with `--obs
 
 ### 3 · Controlled typing in a test shell
 
-The shell lab routes input to its own private PTY. Herdr 0.9.1 accepts input by pane ID without an atomic terminal identity check, so existing sessions stay read-only.
+The shell lab routes input to its own private PTY. This phase avoided pane-based input because Herdr can reuse pane IDs. Phase 7 uses a separate control stream bound to a terminal ID.
 
 - The Linux smoke test covers Turkish text, single-line paste, GTK Unicode composition, resize, focus changes, disconnect, release and reconnect. Xvfb covers 1× and 2× scaling. Physical displays and external input method engines still need hands-on testing.
 - A disconnect revokes control. Reconnecting returns to observe and never resends earlier keys.
@@ -69,7 +69,7 @@ Start Claude Code, Codex, Fish, Gemini, Antigravity or OpenCode in a new backgro
 
 - **Needs you** filters to blocked agents. Working, Idle, Done and Unknown follow Herdr's reports. A disconnected session clears the attention count and marks its panes Disconnected.
 - **Reconnect** retains the terminal identity. A replacement requires an explicit selection.
-- Herdr owns all input and approvals. A launch uses a fixed executable and a separate working directory. Workbench never retries a launch after a missing or ambiguous reply.
+- A launch sends no prompt or approval. It uses a fixed executable and a separate working directory. Workbench never retries a launch after a missing or ambiguous reply.
 
 ### 6 · Live project, issue, agent and note graph
 
@@ -79,6 +79,14 @@ The animated ring and tree use the selected projects and issues in the last succ
 - Opening a saved pair rechecks the issue and link. A disconnected terminal keeps its identity. A reused pane ID cannot inherit the old link.
 - **Ctrl+M** opens the map, **Ctrl+K** searches the list and **Ctrl+Shift+A** reaches Agent activity. Changes in agent activity reorder the attention list while branch positions stay stable.
 - A private [graph fixture](../native/tests/map-fixture.sh) exercises the workflow with fictional projects and a temporary Herdr session.
+
+### 7 · Live terminal control
+
+**Take control** in Desk or Focus attaches to the selected Herdr terminal. Input stays off until Workbench verifies its identity, measures its existing grid and receives a full screen. The active pane has an amber border and a **Release** button.
+
+- Type, compose text, copy a selection or paste a single line. Press Enter separately. Pending clipboard reads and composition end with the current grant.
+- Workbench filters terminal redraws, checks the stream sequence and keeps the cursor in view. It declines a busy terminal and sends no resize requests.
+- The [private control test](../native/tests/herdr-control.sh) checks delivery, busy refusal, release, focus and map changes, clipboard handling, Unicode input, disconnects, reconnection and process survival. An optional timed run checks idle release.
 
 ## Not planned
 

@@ -25,7 +25,9 @@ mod observe;
 mod pty;
 mod redmine_window;
 mod sandbox;
+mod screen;
 mod tools;
+mod wire;
 use fixtures::{ISSUES, Issue};
 
 // Draw the same angular monogram at any display scale.
@@ -436,7 +438,7 @@ fn build(app: &Application) {
     head.append(&label("Offline sample", "sub"));
     let live = Button::with_label("Observe live");
     live.add_css_class("notes-toggle");
-    live.set_tooltip_text(Some("Open a read-only Herdr and Markdown window"));
+    live.set_tooltip_text(Some("Open Herdr and Markdown with terminal input off"));
     let application = app.downgrade();
     live.connect_clicked(move |_| {
         if let Some(app) = application.upgrade() {

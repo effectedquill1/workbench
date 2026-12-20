@@ -1,8 +1,8 @@
 # Workbench
 
-A Linux desktop for following a Herdr terminal and an Obsidian Markdown note side by side.
+A Linux desktop for working in a Herdr terminal beside an Obsidian note and its Redmine issue.
 
-**[Live observer](#observe-a-local-session)** follows one Herdr pane and one file you choose. You can [start a new tool](#start-and-reconnect-tools) or find agents that need you. Terminal screens and notes stay read-only. Click **Observe live** in the sample window to connect.
+**[Live observer](#observe-a-local-session)** follows one Herdr pane and one file you choose. You can [start a new tool](#start-and-reconnect-tools) or find agents that need you. Click **Observe live** in the sample window to connect. [Take control](#type-in-a-live-terminal) lets you reply to the selected agent. Notes open read-only.
 
 **[Agent map](#explore-the-live-agent-map)** connects imported Redmine projects, their generated Obsidian notes and the Herdr panes you link. Press **Ctrl+M** in the live observer.
 
@@ -77,11 +77,24 @@ cargo run --locked --manifest-path native/Cargo.toml -- \
   --observe --session demo --pane w2:pA --note "./Example.md"
 ```
 
-The observer uses Herdr's local status command to locate its Unix socket. It requests inventory and agent state separately from the screen, then checks the terminal identity around each read. The screen refreshes about twice a second with plain text. ANSI colors, scrollback and interactive input are unavailable. A disconnect keeps the last frame marked stale while Workbench retries. If Herdr reuses the pane ID for another terminal, select that pane again to follow it.
+The observer uses Herdr's local status command to locate its Unix socket. It requests inventory and agent state separately from the screen, then checks the terminal identity around each read. In read-only mode, the visible screen refreshes about twice a second as plain text. Scrollback stays in Herdr. A disconnect keeps the last frame marked stale while Workbench retries. If Herdr reuses the pane ID for another terminal, select that pane again to follow it.
 
 Notes must be UTF-8 text without NUL bytes and at most 1 MiB. A missing or unreadable file shows an error and keeps any last good copy visible. Workbench watches only the chosen file. It does not scan the vault, send the note to an agent, save terminal output or require a Redmine key.
 
 The [protocol 22 schema excerpt](native/schema/herdr-0.9.1-observe.json) comes from `herdr api schema --json`. It contains the request and success response variants for `session.snapshot`, `pane.read` and `pane.get`, with their referenced definitions. The observer rejects other protocol versions.
+
+### Type in a live terminal
+
+In **Desk** or **Focus**, check the selected session, tab and pane. Click **Take control** or press **Ctrl+Shift+T**. Wait for the amber border and **In control** before typing. **Your keys go to the running process and can execute real commands or approve an agent request.** For practice, use the [disposable shell lab](#try-the-shell-lab).
+
+![Workbench controlling a fictional export review in Herdr beside its linked Obsidian note](docs/images/live-control.png)
+
+- **Shift+Esc** or **Release** returns to read-only mode. Changing panes or views, leaving the terminal, losing the connection or going 60 seconds without input also ends control. Reconnecting always starts read-only.
+- **Ctrl+Shift+C** copies a selection. **Ctrl+Shift+V**, **Shift+Insert** or **Paste** accepts one line of plain text up to 1,024 UTF-8 bytes. Input pauses while the clipboard loads. Check the result before pressing Enter.
+- **Ctrl+M** opens the map, **Ctrl+K** opens search and **Ctrl+Q** closes the observer. Workbench keeps these shortcuts even during control.
+- Workbench displays live colors and follows the cursor within the existing terminal grid. Resize or scroll the local view as needed. Use Herdr for mouse-driven terminal apps and scrollback.
+
+Control requires local Herdr 0.9.1 on Linux. Workbench verifies the terminal ID and reads the current grid size using the shell’s local PTY via `/proc`. It opens a Herdr `terminal session control` stream for that exact terminal and waits for a complete matching screen before accepting keys. A busy terminal, unverifiable size or invalid stream leaves input off. Workbench never requests a takeover or replays keys after release.
 
 ### Start and reconnect tools
 
@@ -93,7 +106,7 @@ Open at least one workspace in the local Herdr session first. Workbench lists th
 
 Install the tools you want and make their executables available on the desktop app’s `PATH`. The presets are Claude Code (`claude`), Codex (`codex`), Fish (`fish`), Gemini (`gemini`), Antigravity (`agy`) and OpenCode (`opencode`). Workbench resolves the executable from absolute search directories and passes the project folder separately. Tool dependencies must be available to the Herdr server.
 
-The [launch request](native/schema/herdr-0.9.1-launch.json) uses `layout.apply` with a single executable and no existing tab or pane ID. No prompt, note, startup flags or approval answers are sent. **Reply to prompts in Herdr.** If Workbench cannot verify a launch, check Herdr before starting again. It never retries the request automatically.
+The [launch request](native/schema/herdr-0.9.1-launch.json) uses `layout.apply` with a single executable and no existing tab or pane ID. No prompt, note, startup flags or approval answers are sent. Reply in Herdr or choose **Take control** in Workbench. If Workbench cannot verify a launch, check Herdr before starting again. It never retries the request automatically.
 
 ### Explore the live agent map
 
@@ -191,7 +204,13 @@ cargo build --locked --manifest-path native/Cargo.toml
 native/tests/herdr-fixture.sh native/target/debug/workbench-preview
 ```
 
-Watch the counter advance and the note change to revision 2. Resize the window, try typing in the terminal and close it. The fixture checks for unexpected input and size changes, verifies that the same process survived, then stops its temporary server. It uses a private temporary home directory.
+Watch the counter advance and the note change to revision 2. Resize the window, leave control off, try typing in the terminal and close it. The fixture checks for unexpected input and size changes, verifies that the same process survived, then stops its temporary server. It uses a private temporary home directory.
+
+To check live control, use the private keyboard fixture. It runs a byte counter in place of a shell on a separate Xvfb display. It requires Herdr 0.9.1, Xvfb, xauth, xdotool and system Python 3.11+ with PyGObject and GTK 4. Set `WB_TEST_IDLE=1` to include the full 60-second timeout.
+
+```sh
+native/tests/herdr-control.sh native/target/debug/workbench-preview
+```
 
 Try the graph with three fictional projects, a local vault and one simulated blocked agent. This uses the same isolated Herdr fixture plus Python 3. Follow the printed steps to open Focus and change a link. Screenshots here use fictional data.
 

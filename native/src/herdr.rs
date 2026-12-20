@@ -1,4 +1,5 @@
-//! Read-only polling client for Herdr 0.9.1. Explicit launches live in a separate module.
+//! Read-only polling client for Herdr 0.9.1. Launches and control streams live in separate modules.
+pub mod control;
 pub mod launch;
 use serde_json::{Value, json};
 use std::{

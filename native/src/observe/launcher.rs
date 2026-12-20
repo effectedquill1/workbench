@@ -96,7 +96,7 @@ pub(super) fn open(view: &Rc<Observer>, parent: &gtk::ApplicationWindow) {
     folder_line.append(&browse);
     body.append(&folder_line);
     let message = label(
-        "The tool runs in your folder. Reply to prompts in Herdr. Closing Workbench leaves the tab running.",
+        "The tool runs in your folder. Choose Take control to reply. Closing Workbench leaves the tab running.",
         "sub",
     );
     message.set_wrap(true);

@@ -335,6 +335,7 @@ impl Map {
     fn mode(&self, index: usize) {
         self.invalidate();
         if let Some(view) = self.view.upgrade() {
+            view.control().release("View changed   ·   Input off");
             for (i, b) in self.modes.iter().enumerate() {
                 if i == index {
                     b.add_css_class("active")
