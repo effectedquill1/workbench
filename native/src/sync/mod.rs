@@ -222,10 +222,21 @@ pub struct Plan {
     vault: PathBuf,
     files: Vec<Change>,
     summary: String,
+    created: Vec<String>,
+    updated: Vec<String>,
     blocked: bool,
 }
 
 impl Plan {
+    /// Vault-relative generated paths only. The settings and cache are private.
+    pub fn new_files(&self) -> &[String] {
+        &self.created
+    }
+
+    pub fn changed_files(&self) -> &[String] {
+        &self.updated
+    }
+
     pub fn blocked(&self) -> bool {
         self.blocked
     }
@@ -399,8 +410,8 @@ fn plan(
         .filter(|key| !rendered.contains_key(*key))
         .count();
     let mut files = Vec::new();
-    let mut created = 0;
-    let mut updated = 0;
+    let mut created = Vec::new();
+    let mut updated = Vec::new();
     let mut conflicts = Vec::new();
     for (name, text) in rendered {
         let path = Path::new(&s.vault).join(&name);
@@ -410,8 +421,8 @@ fn plan(
             Some(old) if hashes.get(&name).and_then(Value::as_str) != Some(old) => {
                 conflicts.push(name.clone());
             }
-            Some(old) if *old != next => updated += 1,
-            None => created += 1,
+            Some(old) if *old != next => updated.push(name.clone()),
+            None => created.push(name.clone()),
             _ => (),
         }
         hashes.insert(name, json!(next));
@@ -423,8 +434,11 @@ fn plan(
     }
     files.sort_by_key(|c| c.path.ends_with(INDEX));
     let mut summary = format!(
-        "{}   ·   {created} new files   ·   {updated} changed",
-        issue_count(issues.len())
+        "{}   ·   {} new {}   ·   {} changed",
+        issue_count(issues.len()),
+        created.len(),
+        if created.len() == 1 { "file" } else { "files" },
+        updated.len()
     );
     if retained > 0 {
         summary += &format!("   ·   {retained} older files kept outside the index");
@@ -455,6 +469,8 @@ fn plan(
         vault: s.vault.into(),
         files,
         summary,
+        created,
+        updated,
         blocked: !conflicts.is_empty(),
     })
 }
@@ -466,13 +482,24 @@ pub struct SavedNote {
     pub path: PathBuf,
 }
 
+/// The picker's rows and refresh settings from one validated local import.
+pub struct SavedList {
+    pub settings: Settings,
+    pub checked: String,
+    pub notes: Vec<SavedNote>,
+}
+
 const EMPTY: &str = "Import a project with Redmine first.";
 
-pub fn saved_notes() -> Result<Vec<SavedNote>> {
+pub fn saved_list() -> Result<SavedList> {
     catalog::saved(notes)
 }
 
-fn notes(s: &Settings, snapshot: &Path) -> Result<Vec<SavedNote>> {
+pub fn saved_notes() -> Result<Vec<SavedNote>> {
+    Ok(saved_list()?.notes)
+}
+
+fn notes(s: &Settings, snapshot: &Path) -> Result<SavedList> {
     let saved = catalog::read(s, snapshot)?;
     let plain = |text: &str| text.replace(char::is_control, " ");
     let mut notes = vec![SavedNote {
@@ -491,7 +518,11 @@ fn notes(s: &Settings, snapshot: &Path) -> Result<Vec<SavedNote>> {
             path: issue.path,
         });
     }
-    Ok(notes)
+    Ok(SavedList {
+        settings: s.clone(),
+        checked: saved.checked,
+        notes,
+    })
 }
 
 #[cfg(test)]

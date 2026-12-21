@@ -1,10 +1,14 @@
 //! Read-only Redmine import settings and a separate manual issue dialog.
 pub(crate) mod actions;
+mod age;
+mod saved;
+mod timer;
 use super::{
     Application, ApplicationWindow, Button, Orientation, Pane, flexible, glib, icon, label, logo,
     row,
 };
 use gtk::{Entry, Label, gio};
+pub use saved::browse;
 use sourceview5::prelude::*;
 use std::{
     cell::{Cell, RefCell},
@@ -487,117 +491,6 @@ fn open(app: &Application) {
     form.load();
     win.connect_destroy(move |_| {
         form.plan.take();
-    });
-    win.present();
-}
-
-/// Pick a saved issue without connecting to Redmine or scanning the vault.
-pub fn browse(parent: &gtk::Window, selected: impl Fn(std::path::PathBuf) + 'static) {
-    let win = gtk::Window::builder()
-        .title("Workbench · Saved issues")
-        .transient_for(parent)
-        .modal(true)
-        .destroy_with_parent(true)
-        .default_width(600)
-        .default_height(520)
-        .build();
-    win.add_css_class("workbench");
-    let card = Pane::new(Orientation::Vertical, 12);
-    card.set_css_classes(&["split", "card", "inventory"]);
-    let head = row("bar", 8);
-    head.append(&flexible(label("Saved issues", "group")));
-    head.append(&label("Local copy", "sub"));
-    card.append(&head);
-    let search = gtk::SearchEntry::new();
-    search.set_placeholder_text(Some("Search by issue, project or status"));
-    search.add_css_class("issue-search");
-    card.append(&search);
-    let rows = Pane::new(Orientation::Vertical, 4);
-    card.append(
-        &gtk::ScrolledWindow::builder()
-            .child(&rows)
-            .vexpand(true)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .build(),
-    );
-    let footer = row("footer", 10);
-    let count = flexible(label("Reading the last successful import…", "sub"));
-    footer.append(&count);
-    let cancel = button("Close");
-    let weak = win.downgrade();
-    cancel.connect_clicked(move |_| {
-        if let Some(win) = weak.upgrade() {
-            win.close();
-        }
-    });
-    footer.append(&cancel);
-    card.append(&footer);
-    win.set_child(Some(&card));
-    let weak = win.downgrade();
-    search.connect_stop_search(move |_| {
-        if let Some(win) = weak.upgrade() {
-            win.close();
-        }
-    });
-    let weak = win.downgrade();
-    let task = gio::spawn_blocking(sync::saved_notes);
-    let selected = Rc::new(selected);
-    glib::MainContext::default().spawn_local(async move {
-        let notes = match task
-            .await
-            .unwrap_or(Err("Could not load the saved issues."))
-        {
-            Ok(notes) => notes,
-            Err(error) => {
-                count.set_label(error);
-                return;
-            }
-        };
-        let refresh = move |field: &gtk::SearchEntry| {
-            while let Some(item) = rows.first_child() {
-                rows.remove(&item);
-            }
-            let query = field.text().to_lowercase();
-            let mut matches = 0;
-            for note in notes.iter().filter(|note| {
-                query.is_empty()
-                    || note.title.to_lowercase().contains(&query)
-                    || note.detail.to_lowercase().contains(&query)
-            }) {
-                matches += 1;
-                if matches > 100 {
-                    continue;
-                }
-                let b = Button::new();
-                b.add_css_class("issue");
-                let item = Pane::new(Orientation::Vertical, 4);
-                item.append(&flexible(label(&note.title, "subject")));
-                item.append(&flexible(label(&note.detail, "sub")));
-                b.set_child(Some(&item));
-                let weak = weak.clone();
-                let path = note.path.clone();
-                let selected = selected.clone();
-                b.connect_clicked(move |_| {
-                    if let Some(win) = weak.upgrade() {
-                        win.close();
-                        selected(path.clone());
-                    }
-                });
-                rows.append(&b);
-            }
-            let text = if matches > 100 {
-                format!("Showing 100 of {matches}   ·   Refine your search")
-            } else {
-                match matches {
-                    0 => "No matching notes".to_owned(),
-                    1 => "1 note   ·   Select to open".to_owned(),
-                    _ => format!("{matches} notes   ·   Select one to open it"),
-                }
-            };
-            count.set_label(&text);
-        };
-        refresh(&search);
-        search.connect_search_changed(refresh);
     });
     win.present();
 }

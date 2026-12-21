@@ -462,6 +462,7 @@ impl Watch {
         }
         let shift = mods.contains(Mods::SHIFT_MASK);
         match key.to_lower() {
+            Key::i if shift => self.issues.emit_clicked(),
             Key::e if !shift => self.edit_toggle(),
             Key::s if self.editing.get() => self.save_then(shift, |_| {}),
             Key::n if shift => self.switch_link(),

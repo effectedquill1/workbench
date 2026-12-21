@@ -37,13 +37,23 @@ impl Fixture {
     }
 
     fn preview(&self, now: i64, delta: bool, values: Vec<Value>) -> Result<Plan> {
+        self.prepare(now, delta, values, true)
+    }
+
+    fn prepare(
+        &self,
+        now: i64,
+        delta: bool,
+        values: Vec<Value>,
+        save_settings: bool,
+    ) -> Result<Plan> {
         let mut calls = 0;
         let result = plan(
             self.settings(),
             self.storage(),
             now,
             "1",
-            true,
+            save_settings,
             &mut |path| {
                 calls += 1;
                 if path.starts_with("/projects.json?") {
@@ -76,6 +86,29 @@ impl Drop for Fixture {
 fn issue(id: u64, title: &str) -> Value {
     json!({"id":id,"project":{"id":7,"name":"Sample"},"subject":title,"status":{"name":"Open"},
         "updated_on":"2026-01-01T00:00:00Z","description":"private body"})
+}
+
+#[test]
+fn preview_lists_only_new_and_changed_generated_files() {
+    let f = Fixture::new();
+    let first = f.preview(NOW, false, vec![issue(42, "First")]).unwrap();
+    let summary = "Generated/Redmine/7/42.md";
+    assert_eq!(first.new_files(), &[summary, INDEX]);
+    assert!(first.changed_files().is_empty());
+    apply(first).unwrap();
+    let unchanged = f.prepare(NOW + 100, true, vec![], false).unwrap();
+    assert!(unchanged.new_files().is_empty());
+    assert!(unchanged.changed_files().is_empty());
+    let next = f
+        .prepare(
+            NOW + 120,
+            true,
+            vec![issue(42, "Second"), issue(43, "New")],
+            false,
+        )
+        .unwrap();
+    assert_eq!(next.new_files(), &["Generated/Redmine/7/43.md"]);
+    assert_eq!(next.changed_files(), &[summary, INDEX]);
 }
 
 #[test]
@@ -134,6 +167,24 @@ fn stale_plan_cannot_roll_back_a_newer_publication() {
 }
 
 #[test]
+fn saved_refresh_expires_even_when_a_newer_import_only_advances_the_snapshot() {
+    let f = Fixture::new();
+    apply(f.preview(NOW, false, vec![issue(1, "Original")]).unwrap()).unwrap();
+    let pending = f
+        .prepare(NOW + 60, true, vec![issue(1, "Pending")], false)
+        .unwrap();
+    assert!(!pending.blocked());
+
+    // A timer check publishes a newer snapshot without changing the Markdown.
+    apply(f.prepare(NOW + 120, true, vec![], false).unwrap()).unwrap();
+    assert_eq!(apply(pending), Err(vault::CONFLICT));
+    let current = notes(&f.settings(), &f.storage().snapshot).unwrap();
+    assert_eq!(current.checked, timestamp(NOW + 120).unwrap());
+    assert_eq!(current.notes[1].title, "#1   Original");
+    assert!(f.index().contains("Original"));
+}
+
+#[test]
 fn folder_substitution_does_not_redirect_the_import() {
     let f = Fixture::new();
     let plan = f.preview(NOW, false, vec![issue(1, "Original")]).unwrap();
@@ -166,8 +217,12 @@ fn saved_notes_keep_their_titles_order_and_numeric_paths() {
     let row = |title: &str, detail: &str, path: &str| {
         (title.to_owned(), detail.to_owned(), vault.join(path))
     };
-    let rows: Vec<_> = notes(&f.settings(), &f.storage().snapshot)
-        .unwrap()
+    let settings = f.settings().checked().unwrap();
+    let saved = notes(&settings, &f.storage().snapshot).unwrap();
+    assert!(saved.settings == settings);
+    assert_eq!(saved.checked, "2027-01-15T08:00:00Z");
+    let rows: Vec<_> = saved
+        .notes
         .into_iter()
         .map(|n| (n.title, n.detail, n.path))
         .collect();

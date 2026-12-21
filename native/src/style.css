@@ -243,3 +243,19 @@ button.update-primary:hover { background-color: #dfd3fa; color: #211831; }
 button.update-commit { background-color: #a6e1cb; color: #122821; }
 button.update-commit:hover { background-color: #bdf2da; color: #122821; }
 button.update-primary:focus-visible, button.update-commit:focus-visible { outline-offset: 2px; }
+
+.saved-issues .bar { min-height: 62px; }
+.saved-state { padding: 14px 21px; }
+.saved-issues .issue-search { margin: 0 18px 10px; }
+.saved-list { padding: 0 15px 12px; }
+.saved-list .saved-row image { color: #b8a8de; }
+.saved-list .saved-row image:last-child { color: #98a9bd; }
+.saved-list .subject { font-size: 16px; font-weight: 550; }
+.saved-issues .notes-toggle { padding: 6px 14px; }
+.saved-issues .saved-footer {
+  padding: 12px 21px;
+  background-color: rgba(14, 19, 27, .62);
+  border-top: 1px solid rgba(232, 239, 246, .1);
+  border-radius: 0 0 11px 11px;
+}
+.saved-review { margin: 8px 21px 18px; }

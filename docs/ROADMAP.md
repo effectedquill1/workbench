@@ -13,7 +13,7 @@ Workbench is an experimental Linux workspace. The goal is to put a Redmine issue
 
 ## Status
 
-**Phase 9 is ready to try.** [Review and send a Redmine update](../README.md#update-a-redmine-issue) from an imported summary or its linked note. The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Open a terminal read-only and [take control](../README.md#type-in-a-live-terminal) to type in it. [Edit personal notes](../README.md#edit-personal-notes) in Workbench or Obsidian. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The [Agent map](../README.md#explore-the-live-agent-map) connects live Herdr panes to saved issues and generated notes. The default sample and the browser still use fictional data.
+**Phase 10 is ready to try.** [Check the last import and refresh saved issues](../README.md#refresh-saved-issues) without reopening the connection settings. [Review and send a Redmine update](../README.md#update-a-redmine-issue) from an imported summary or its linked note. The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Open a terminal read-only and [take control](../README.md#type-in-a-live-terminal) to type in it. [Edit personal notes](../README.md#edit-personal-notes) in Workbench or Obsidian. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The [Agent map](../README.md#explore-the-live-agent-map) connects live Herdr panes to saved issues and generated notes. The default sample and the browser still use fictional data.
 
 | Simulated in V3 | Becomes real in |
 | --- | --- |
@@ -103,6 +103,13 @@ Open **Update issue** in the observer to post a comment, change status, assign a
 - The saved import identifies the issue. Workbench checks the account, issue version and choices again before submitting a single request. It verifies status and assignment changes with a fresh read.
 - A failed or uncertain update leaves the reviewed text available to copy. Nothing is queued for later delivery.
 - The [offline GTK test](../native/tests/redmine-actions.sh) checks all four requests, cancellation, a concurrent edit and delivery uncertainty against a fictional server.
+
+### 10 · Saved issue refresh
+
+The **Issues** picker shows the age of the local import and the optional user timer state. Reload the list offline with **F5**. **Preview sync** checks the saved projects and lists the generated Markdown files that would change. **Apply sync** publishes that preview and keeps the search filter.
+
+- Local edits and newer imports invalidate the preview. A background refresh with unchanged Markdown still protects the newer snapshot.
+- The [isolated refresh test](../native/tests/saved-refresh.sh) checks offline browsing, the timer indicator, preview cancellation, confirmed apply and conflict handling.
 
 ## Not planned
 

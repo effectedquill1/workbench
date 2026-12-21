@@ -6,7 +6,7 @@ A Linux desktop for working in a Herdr terminal beside an Obsidian note and its 
 
 **[Agent map](#explore-the-live-agent-map)** connects imported Redmine projects, their generated Obsidian notes and the Herdr panes you link. Press **Ctrl+M** in the live observer.
 
-**[Redmine import](#bring-redmine-issues-into-obsidian)** lets you select projects, preview changes and save Markdown into a vault. Open **Issues** in the observer to search the last import offline. With a connection, [update one issue](#update-a-redmine-issue) after reviewing the change.
+**[Redmine import](#bring-redmine-issues-into-obsidian)** lets you select projects, preview changes and save Markdown into a vault. Open **Issues** in the observer to search the last import offline or [preview a refresh](#refresh-saved-issues). With a connection, [update one issue](#update-a-redmine-issue) after reviewing the change.
 
 **[Shell lab](#try-the-shell-lab)** provides a disposable Bash for testing keyboard input, paste and resizing. It has its own terminal and never routes keys to a Herdr session.
 
@@ -211,6 +211,21 @@ Before sending, Workbench checks the saved target, signed-in account, live issue
 
 The next successful import refreshes the status and assignee in Obsidian. Comments and time entries stay in Redmine. Editing a Markdown file, running the timer or using a terminal never submits this form.
 
+### Refresh saved issues
+
+From Desk or Focus, click **Issues** or press **Ctrl+Shift+I** with terminal control released. The list opens from the local import. You can search it offline. Hover over the import age for the exact UTC time. The timer label shows the state of the optional systemd user timer. An active timer can still have a failed import, so check the last successful import time as well.
+
+| Action | What happens |
+| --- | --- |
+| **Reload** or **F5** | Reread the local import and timer status. Use this after a background run. No request goes to Redmine. |
+| **Preview sync** or **Ctrl+R** | Fetch updates for the saved project selection. Check the server, vault and list of new or changed Markdown files. The preview leaves the vault untouched. |
+| **Cancel** or **Esc** during review | Return to your filtered list and discard the preview. |
+| **Apply sync** | Save that preview and reload the list. If the files, settings or snapshot changed in the meantime, Workbench stops and asks for a fresh preview. |
+
+![Reviewing one new issue, a changed summary and the index in a fictional vault](docs/images/saved-refresh.png)
+
+Use **Redmine** in the main window for the first import or to change projects. The quick refresh uses the saved account and keeps personal notes separate. It never posts to Redmine or changes the timer.
+
 ### Optional background imports
 
 Complete the desktop setup first. Build and install the command and user units from the checkout, then review the saved selection.
@@ -284,11 +299,12 @@ native/tests/shell-lab.sh native/target/debug/workbench-preview
 WB_TEST_SCALE=2 native/tests/shell-lab.sh native/target/debug/workbench-preview
 ```
 
-Check imports and all four manual actions with a fictional server and private vault. The tests replace curl only inside a network-isolated Bubblewrap namespace. The GUI test uses Python 3, Xvfb, xauth and xdotool. It covers review, cancellation, stale data and a timeout after sending.
+Check imports and all four manual actions with a fictional server and private vault. The tests replace curl only inside a network-isolated Bubblewrap namespace. The GUI tests use Python 3, Xvfb, xauth and xdotool. They cover review, cancellation, stale data, a timeout after sending and local refresh conflicts. The refresh fixture also replaces systemctl inside the namespace.
 
 ```sh
 native/tests/redmine-sync.sh native/target/debug/workbench-sync
 native/tests/redmine-actions.sh native/target/debug/workbench-preview
+native/tests/saved-refresh.sh native/target/debug/workbench-preview native/target/debug/workbench-sync
 ```
 
 The browser tests check keyboard control, the ring and tree, filtering, export, layout, reduced motion and unexpected HTTP requests. Keep test fixtures fictional. Please exclude API keys, terminal logs, machine identifiers and real notes from examples, screenshots and bug reports.

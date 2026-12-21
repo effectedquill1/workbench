@@ -293,6 +293,7 @@ pub(crate) struct Watch {
     save: gtk::Button,
     linked: gtk::Button,
     update: gtk::Button,
+    issues: gtk::Button,
     retry_button: gtk::Button,
     choose_button: gtk::Button,
     reload_button: gtk::Button,
@@ -641,7 +642,7 @@ pub fn pane(initial: Option<PathBuf>) -> Rc<Watch> {
     update.set_visible(false);
     meta.append(&update);
     let issues = button("Issues", "notes-toggle");
-    issues.set_tooltip_text(Some("Browse imported Redmine issues offline"));
+    issues.set_tooltip_text(Some("Browse saved issues  ·  Ctrl Shift I"));
     meta.append(&issues);
     let state = label("No note", "watch-state");
     state.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -722,6 +723,7 @@ pub fn pane(initial: Option<PathBuf>) -> Rc<Watch> {
         kind,
         linked,
         update,
+        issues,
         edit,
         save,
         retry_button: banner_retry.clone(),
@@ -773,7 +775,7 @@ pub fn pane(initial: Option<PathBuf>) -> Rc<Watch> {
         });
     }
     let weak = Rc::downgrade(&watch);
-    issues.connect_clicked(move |button| {
+    watch.issues.connect_clicked(move |button| {
         let weak = weak.clone();
         if let Some(parent) = button.root().and_downcast::<gtk::Window>() {
             crate::redmine_window::browse(&parent, move |path| {
