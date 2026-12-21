@@ -9,6 +9,7 @@
 .note-watch .banner { background-color: rgba(255, 167, 174, 0.10); border-bottom: 1px solid rgba(255, 167, 174, 0.30); padding: 12px 18px; }
 .note-watch .banner-title { color: #ffb3b9; font-weight: 600; font-size: 14px; }
 .note-watch .watch-state { font-size: 13px; font-weight: 500; }
+.note-watch .tabs .notes-toggle { padding: 4px 8px; }
 .note-watch textview, .note-watch textview text { background: transparent; }
 
 /* Keep the writing surface distinct from the amber Herdr input state. */

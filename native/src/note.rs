@@ -292,6 +292,7 @@ pub(crate) struct Watch {
     edit: gtk::Button,
     save: gtk::Button,
     linked: gtk::Button,
+    update: gtk::Button,
     retry_button: gtk::Button,
     choose_button: gtk::Button,
     reload_button: gtk::Button,
@@ -633,11 +634,17 @@ pub fn pane(initial: Option<PathBuf>) -> Rc<Watch> {
     let meta = row("tabs", 8);
     let kind = label("Markdown", "selected-note");
     kind.set_hexpand(true);
+    kind.set_ellipsize(gtk::pango::EllipsizeMode::End);
     meta.append(&kind);
+    let update = button("Update issue", "notes-toggle");
+    update.set_tooltip_text(Some("Review a change in Redmine   ·   Ctrl Shift R"));
+    update.set_visible(false);
+    meta.append(&update);
     let issues = button("Issues", "notes-toggle");
     issues.set_tooltip_text(Some("Browse imported Redmine issues offline"));
     meta.append(&issues);
     let state = label("No note", "watch-state");
+    state.set_ellipsize(gtk::pango::EllipsizeMode::End);
     state.add_css_class("idle");
     meta.append(&state);
     card.append(&meta);
@@ -714,6 +721,7 @@ pub fn pane(initial: Option<PathBuf>) -> Rc<Watch> {
         view,
         kind,
         linked,
+        update,
         edit,
         save,
         retry_button: banner_retry.clone(),

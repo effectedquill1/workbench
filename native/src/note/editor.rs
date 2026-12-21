@@ -132,8 +132,10 @@ impl Watch {
         } else {
             "Markdown"
         });
-        self.linked.set_visible(linked && self.has_text.get());
-        self.linked.set_sensitive(!busy);
+        for button in [&self.linked, &self.update] {
+            button.set_visible(linked && self.has_text.get());
+            button.set_sensitive(!busy);
+        }
         self.linked
             .set_label(if generated { "My note" } else { "Summary" });
         self.edit.set_visible(self.has_text.get() && !generated);
@@ -463,6 +465,9 @@ impl Watch {
             Key::e if !shift => self.edit_toggle(),
             Key::s if self.editing.get() => self.save_then(shift, |_| {}),
             Key::n if shift => self.switch_link(),
+            Key::r if shift && self.update.is_visible() && self.update.is_sensitive() => {
+                self.update.emit_clicked();
+            }
             _ => return false,
         }
         true
@@ -484,6 +489,16 @@ impl Watch {
         self.linked.connect_clicked(move |_| {
             if let Some(w) = weak.upgrade() {
                 w.switch_link();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.update.connect_clicked(move |_| {
+            let Some(w) = weak.upgrade() else { return };
+            let summary = w.summary.borrow().clone();
+            if let (Some(path), Some(parent)) =
+                (summary, w.card.root().and_downcast::<gtk::Window>())
+            {
+                crate::redmine_window::actions::open(&parent, path);
             }
         });
         let weak = Rc::downgrade(self);

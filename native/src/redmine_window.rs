@@ -1,4 +1,5 @@
-//! Read-only Redmine requests and an explicit, local Markdown import.
+//! Read-only Redmine import settings and a separate manual issue dialog.
+pub(crate) mod actions;
 use super::{
     Application, ApplicationWindow, Button, Orientation, Pane, flexible, glib, icon, label, logo,
     row,
@@ -305,7 +306,7 @@ fn open(app: &Application) {
     head.append(&label("Redmine", "brand"));
     head.append(&flexible(label(" /    Markdown import", "sub")));
     head.append(&icon("changes-prevent"));
-    head.append(&label("Read-only API", "sub"));
+    head.append(&label("Read-only import", "sub"));
     root.append(&head);
     let body = row("split", 16);
     body.set_vexpand(true);

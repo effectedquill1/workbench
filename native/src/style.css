@@ -206,3 +206,40 @@ button.agent-option:checked { color: #c0fae5; background: rgba(84, 191, 159, .17
 .map button.map-node:focus-visible { outline-offset: 4px; }
 .map button.map-node:active { transform: scale(.98); }
 .map button.map-node:disabled { opacity: .60; }
+
+/* Manual issue changes keep the target in view as the editor gives way to review. */
+.issue-update .update-header {
+  padding: 19px 22px;
+  border-bottom: 1px solid rgba(232, 239, 246, 0.1);
+  background: linear-gradient(100deg, rgba(158, 130, 198, 0.12), rgba(151, 199, 220, 0.04));
+  border-radius: 11px 11px 0 0;
+}
+.update-project { font-size: 14px; font-weight: 600; color: #c4b0ee; }
+.update-title { font-size: 21px; font-weight: 600; letter-spacing: -0.4px; }
+.update-text, .issue-update dropdown > button {
+  background: rgba(8, 12, 18, 0.65);
+  border: 1px solid rgba(232, 239, 246, 0.16);
+  border-radius: 8px;
+}
+.update-text:focus-within { border-color: #c4b0ee; outline: none; }
+.update-text textview, .update-text textview text {
+  background: transparent;
+  color: #edf3f9;
+  caret-color: #edf3f9;
+}
+.update-text selection { background: #425669; color: #fff; }
+.issue-update dropdown > button { padding: 6px 10px; }
+.issue-update dropdown > button:hover { border-color: #b3c0cd; }
+.issue-update dropdown popover contents, .issue-update dropdown listview {
+  background-color: #151b25;
+  color: #edf3f9;
+}
+.issue-update dropdown listview row:selected { background: #39435a; }
+.issue-update .bar-bottom { padding: 5px 21px; }
+.update-detail { padding: 16px; color: #edf3f9; font-size: 17px; }
+.issue-update .notes-toggle { font-weight: 600; padding: 7px 16px; }
+button.update-primary { background-color: #cdbbf6; color: #211831; }
+button.update-primary:hover { background-color: #dfd3fa; color: #211831; }
+button.update-commit { background-color: #a6e1cb; color: #122821; }
+button.update-commit:hover { background-color: #bdf2da; color: #122821; }
+button.update-primary:focus-visible, button.update-commit:focus-visible { outline-offset: 2px; }

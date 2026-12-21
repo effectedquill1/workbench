@@ -6,7 +6,7 @@ A Linux desktop for working in a Herdr terminal beside an Obsidian note and its 
 
 **[Agent map](#explore-the-live-agent-map)** connects imported Redmine projects, their generated Obsidian notes and the Herdr panes you link. Press **Ctrl+M** in the live observer.
 
-**[Redmine import](#bring-redmine-issues-into-obsidian)** lets you select projects, preview changes and save Markdown into a vault. Open **Issues** in the observer to search the last import offline.
+**[Redmine import](#bring-redmine-issues-into-obsidian)** lets you select projects, preview changes and save Markdown into a vault. Open **Issues** in the observer to search the last import offline. With a connection, [update one issue](#update-a-redmine-issue) after reviewing the change.
 
 **[Shell lab](#try-the-shell-lab)** provides a disposable Bash for testing keyboard input, paste and resizing. It has its own terminal and never routes keys to a Herdr session.
 
@@ -98,7 +98,7 @@ Open an imported issue from **Issues** or the Agent map. Its Redmine summary sta
 
 Click the note pane to release terminal control before using editor shortcuts. A violet border marks the editor. **Unsaved** means your draft is still in memory. Closing or replacing a draft prompts you to save, discard or keep editing. Workbench has no autosave or crash recovery.
 
-For example, issue 1842 in project 7 has a summary at `Generated/Redmine/7/1842.md` and a personal note at `Notes/Redmine/1842.md`. The importer manages the summary. Your notes stay local and Workbench sends no edits to Redmine or an agent.
+For example, issue 1842 in project 7 has a summary at `Generated/Redmine/7/1842.md` and a personal note at `Notes/Redmine/1842.md`. The importer manages the summary. Your note edits stay local. Only the separate **Update issue** form can send a change to Redmine.
 
 If another editor changes a clean note, Workbench reloads it. If you have unsaved changes, **Save a copy** keeps both versions and opens the new file, such as `Plan (copy).md`. **Reload from disk** lets you discard the draft after confirmation. Workbench checks the current file against the version you opened before replacing it. Avoid saving the same file in two editors at the exact same time. Another application can still write through an old file handle or change the file during the final replacement.
 
@@ -170,7 +170,7 @@ Paste accepts up to 1,024 bytes of plain text without control characters or line
 
 ## Bring Redmine issues into Obsidian
 
-The desktop and the headless `workbench-sync` command use the same importer. They need Linux 5.6 or newer and curl at `/usr/bin/curl`. Use a dedicated Redmine account with read access to the projects you need. Enable REST API access on the server.
+The desktop and the headless `workbench-sync` command use the same importer. They need Linux 5.6 or newer and curl at `/usr/bin/curl`. For import alone, use a dedicated account with read access to the projects you need. Enable REST API access on the server.
 
 1. Open **Redmine** from the sample or observer window. Enter the server’s HTTPS base URL, including any installation subpath. Choose the existing Obsidian vault folder.
 2. Expand **Save a new API key** and enter the key locally. **Save key** writes a plaintext file with mode `0600` in the Workbench configuration folder. You can instead choose an existing file owned by your account with mode `0600` or `0400`. Keep credentials outside the vault and your Git checkout. Workbench rejects symlinks in these paths.
@@ -183,11 +183,33 @@ The desktop and the headless `workbench-sync` command use the same importer. The
 | `Generated/Redmine/7/42.md` | Workbench manages the summary for issue 42 in project 7. |
 | `Notes/Redmine/42.md` | Choose **My note** in Workbench or follow **My notes** in Obsidian. The importer never writes here. |
 
-Only project IDs and names, issue IDs, subjects, status, assignee names, due dates and update timestamps are retained. Descriptions and attachments are excluded. The client uses GET requests to the [projects API](https://www.redmine.org/projects/redmine/wiki/Rest_Projects) and [issues API](https://www.redmine.org/projects/redmine/wiki/Rest_Issues). It does not post changes to Redmine. The key passes to curl over standard input. TLS errors, redirects, inconsistent pagination and access failures stop the import.
+Only project IDs and names, issue IDs, subjects, status, assignee names, due dates and update timestamps are retained. Descriptions and attachments are excluded. The importer uses GET requests to the [projects API](https://www.redmine.org/projects/redmine/wiki/Rest_Projects) and [issues API](https://www.redmine.org/projects/redmine/wiki/Rest_Issues). The desktop import and background timer never post changes to Redmine. The key passes to curl over standard input. TLS errors, redirects, inconsistent pagination and access failures stop the import.
 
 The first import reads the full selection. Later runs overlap the previous check by five minutes. A full reconciliation runs at least once per day when syncing regularly. Files for moved, inaccessible or deselected issues remain on disk but leave the index at reconciliation. Review those older files manually if access permissions change. Each file is staged and replaced atomically. The vault must support hard links and file locking. An identical run makes no vault writes. A local edit to a generated page blocks publication. Preserve the edit in your personal note and move the conflicting file aside before retrying.
 
 Settings and any keys saved through the UI are in `$XDG_CONFIG_HOME/workbench` (default `~/.config/workbench`). A private cache under `$XDG_STATE_HOME/workbench` (default `~/.local/state/workbench`) stores the last successful selection, issue summaries, file hashes and timestamps. Keep that cache alongside the vault when migrating machines. Without it, existing summaries are treated as unrecognized files and protected against overwrites.
+
+### Update a Redmine issue
+
+In **Observe live**, open an imported issue from **Issues** or the Agent map. The saved API account needs permission for the action you choose. Import and manual updates use the same account.
+
+1. Click **Update issue** on the summary or its linked personal note, or press **Ctrl+Shift+R**. Workbench checks the saved import and loads the live issue and account. A comment starts blank.
+2. Pick one change. **Ctrl+1** through **Ctrl+4** switch between the four tabs.
+3. Click **Review** or press **Ctrl+Enter**. Check the server, account, issue number and exact change. **Back** or **Esc** returns to the form with your input intact.
+4. Choose **Post comment**, **Change status**, **Assign issue** or **Log time** to send once. Closing the review cancels it.
+
+![Review of a comment for a fictional Redmine issue, with the account, server and Post comment button visible](docs/images/redmine-review.png)
+
+| Action | What you can send |
+| --- | --- |
+| Comment | A regular issue comment visible to readers of the issue, up to 8,000 characters. Workbench never copies your personal note into this field. |
+| Status | One of the transitions listed by the [Redmine issue API](https://www.redmine.org/projects/redmine/wiki/Rest_Issues). The server needs to support `allowed_statuses` (Redmine 5 or later). |
+| Assign | A user or group from the [project membership list](https://www.redmine.org/projects/redmine/wiki/Rest_Memberships). Redmine decides who can be assigned. |
+| Log time | A [time entry](https://www.redmine.org/projects/redmine/wiki/Rest_TimeEntries) with an activity, work date, duration and optional description of up to 255 characters. Enter up to 24 hours as `1:30`, `1.5` or `1,5`. |
+
+Before sending, Workbench checks the saved target, signed-in account, live issue and selected option again. If they changed, reopen the issue to review fresh data. This check cannot lock the issue against concurrent edits. Workbench reads back a changed status or assignee. If the outcome is uncertain, **check Redmine before trying again**. Workbench never retries a write automatically. Copy any text you want to keep from the result before closing.
+
+The next successful import refreshes the status and assignee in Obsidian. Comments and time entries stay in Redmine. Editing a Markdown file, running the timer or using a terminal never submits this form.
 
 ### Optional background imports
 
@@ -262,10 +284,11 @@ native/tests/shell-lab.sh native/target/debug/workbench-preview
 WB_TEST_SCALE=2 native/tests/shell-lab.sh native/target/debug/workbench-preview
 ```
 
-Check the importer with a fictional server and private vault inside a network-isolated Bubblewrap namespace. The fixture uses a replacement curl only inside that namespace.
+Check imports and all four manual actions with a fictional server and private vault. The tests replace curl only inside a network-isolated Bubblewrap namespace. The GUI test uses Python 3, Xvfb, xauth and xdotool. It covers review, cancellation, stale data and a timeout after sending.
 
 ```sh
 native/tests/redmine-sync.sh native/target/debug/workbench-sync
+native/tests/redmine-actions.sh native/target/debug/workbench-preview
 ```
 
 The browser tests check keyboard control, the ring and tree, filtering, export, layout, reduced motion and unexpected HTTP requests. Keep test fixtures fictional. Please exclude API keys, terminal logs, machine identifiers and real notes from examples, screenshots and bug reports.

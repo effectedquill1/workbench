@@ -7,13 +7,13 @@ Workbench is an experimental Linux workspace. The goal is to put a Redmine issue
 - **Herdr owns processes.** Closing Workbench detaches. It never stops a session.
 - **Observe by default.** A terminal accepts keys only after an explicit Take control, for one verified target. Release, Shift+Esc, focus loss, a view or target change, a disconnect or 60 seconds without user input all revoke it. Keys typed outside control are dropped, never queued.
 - **Nothing is answered for you.** "Needs you" is a navigation aid. Workbench never approves a prompt or sends input on its own.
-- **Read-only Redmine.** Sync uses GET requests only. Any later write, such as a comment or status change, needs a separate, confirmed action per change.
+- **Confirm each Redmine change.** The importer and timer use GET requests only. The desktop can send a single reviewed change after you confirm it.
 - **Your notes stay yours.** The importer owns generated summaries. Personal notes stay in a separate folder. Note contents reach an agent only when you choose to send them.
 - **Offline is a normal state.** Every view shows the age of its data and keeps the last good copy.
 
 ## Status
 
-**Phase 8 is ready to try.** The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Open a terminal read-only and [take control](../README.md#type-in-a-live-terminal) to type in it. [Edit personal notes](../README.md#edit-personal-notes) in Workbench or Obsidian. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The [Agent map](../README.md#explore-the-live-agent-map) connects live Herdr panes to saved issues and generated notes. The default sample and the browser still use fictional data.
+**Phase 9 is ready to try.** [Review and send a Redmine update](../README.md#update-a-redmine-issue) from an imported summary or its linked note. The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Open a terminal read-only and [take control](../README.md#type-in-a-live-terminal) to type in it. [Edit personal notes](../README.md#edit-personal-notes) in Workbench or Obsidian. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The [Agent map](../README.md#explore-the-live-agent-map) connects live Herdr panes to saved issues and generated notes. The default sample and the browser still use fictional data.
 
 | Simulated in V3 | Becomes real in |
 | --- | --- |
@@ -95,6 +95,14 @@ Edit a chosen local Markdown file, or open **My note** from a generated issue. T
 - Workbench watches for external changes. An unsaved draft stays in the editor until you save it, save a separate copy or confirm that you want to discard it.
 - Switching from a terminal to a note releases terminal input. Choosing a different note from the map, switching between paired notes and closing the observer all check for unsaved changes.
 - The [private editor test](../native/tests/note-edit.sh) exercises manual saves, reloads, conflicts, copies and generated-file protection on a temporary vault.
+
+### 9 · Confirmed Redmine updates
+
+Open **Update issue** in the observer to post a comment, change status, assign an issue or log time. Each review shows the live issue, server, account and exact change. The form never reads your draft or terminal output.
+
+- The saved import identifies the issue. Workbench checks the account, issue version and choices again before submitting a single request. It verifies status and assignment changes with a fresh read.
+- A failed or uncertain update leaves the reviewed text available to copy. Nothing is queued for later delivery.
+- The [offline GTK test](../native/tests/redmine-actions.sh) checks all four requests, cancellation, a concurrent edit and delivery uncertainty against a fictional server.
 
 ## Not planned
 

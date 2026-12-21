@@ -1,5 +1,5 @@
-//! A GET-only Redmine client. Neither command arguments nor errors contain
-//! credentials. The transport has no access to GUI settings or shell aliases.
+//! The importer uses collection GETs. Interactive operations have separate
+//! typed routes. Credentials and request bodies travel over a private pipe.
 use gtk::glib::{Uri, UriFlags};
 use serde_json::Value;
 use std::{
@@ -123,7 +123,7 @@ fn page(path: &str) -> bool {
         })
 }
 
-fn request(url: &str) -> Command {
+fn transport(url: &str) -> Command {
     let mut c = Command::new("/usr/bin/curl");
     c.env_clear()
         .stdin(Stdio::piped())
@@ -147,15 +147,71 @@ fn request(url: &str) -> Command {
         "--max-filesize",
         &MAX_BODY.to_string(),
     ]);
-    c.args([
-        "--header",
-        "@-",
-        "--write-out",
-        "\n%{http_code}",
-        "--url",
-        url,
-    ]);
+    c.args(["--write-out", "\n%{http_code}", "--url", url]);
     c
+}
+
+fn request(url: &str) -> Command {
+    let mut command = transport(url);
+    command.args(["--header", "@-"]);
+    command
+}
+
+pub(super) enum Lookup {
+    Account,
+    Issue(u64),
+    Members(u64, usize),
+    Activities,
+}
+
+impl Lookup {
+    fn path(self) -> String {
+        match self {
+            Self::Account => "/users/current.json".into(),
+            Self::Issue(id) => format!("/issues/{id}.json?include=allowed_statuses"),
+            Self::Members(id, offset) => {
+                format!("/projects/{id}/memberships.json?limit=100&offset={offset}")
+            }
+            Self::Activities => "/enumerations/time_entry_activities.json".into(),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Destination {
+    Issue(u64),
+    Time,
+}
+
+const UNCERTAIN: &str =
+    "Delivery is uncertain. Check Redmine before doing anything else. Workbench will not retry.";
+const DENIED: &str = "Redmine denied this change. Check the account and project permissions.";
+const INVALID: &str =
+    "Redmine rejected this change. Check the workflow and required fields in Redmine.";
+
+fn receipt(target: Destination, bytes: &[u8]) -> Result<String, &'static str> {
+    let (body, status) = bytes.split_last_chunk::<4>().ok_or(UNCERTAIN)?;
+    match (target, status) {
+        (Destination::Issue(_), b"\n204") => Ok("Redmine accepted the issue update.".into()),
+        (Destination::Time, b"\n201") => {
+            let value: Value = serde_json::from_slice(body).map_err(|_| UNCERTAIN)?;
+            let id = value["time_entry"]["id"]
+                .as_u64()
+                .filter(|id| *id > 0)
+                .ok_or(UNCERTAIN)?;
+            Ok(format!("Redmine created time entry #{id}."))
+        }
+        (_, b"\n401" | b"\n403") => Err(DENIED),
+        (_, b"\n409" | b"\n422") => Err(INVALID),
+        _ => Err(UNCERTAIN),
+    }
+}
+
+// curl --config reads one quoted argument per line. JSON serialization
+// already escapes control characters. Escape quotes and backslashes again
+// for the outer curl format, including in the API key.
+fn quoted(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 fn decode(bytes: &[u8]) -> Result<Value, &'static str> {
@@ -191,6 +247,14 @@ impl Client {
         if !page(relative) {
             return Err("Invalid Redmine page request");
         }
+        self.read(relative)
+    }
+
+    pub(super) fn lookup(&self, route: Lookup) -> Result<Value, &'static str> {
+        self.read(&route.path())
+    }
+
+    fn read(&self, relative: &str) -> Result<Value, &'static str> {
         let mut child = request(&format!("{}{relative}", self.base))
             .spawn()
             .map_err(|_| "Could not launch /usr/bin/curl")?;
@@ -213,6 +277,49 @@ impl Client {
             return Err(TRANSPORT);
         }
         decode(&buf)
+    }
+
+    fn write_request(&self, destination: Destination, body: &Value) -> (Command, String) {
+        let (verb, path) = match destination {
+            Destination::Issue(id) => ("PUT", format!("/issues/{id}.json")),
+            Destination::Time => ("POST", "/time_entries.json".to_owned()),
+        };
+        let mut command = transport(&format!("{}{path}", self.base));
+        command.args(["--request", verb, "--config", "-"]);
+        let config = format!(
+            "header = \"X-Redmine-API-Key: {}\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{}\"\n",
+            quoted(&self.key),
+            quoted(&body.to_string())
+        );
+        (command, config)
+    }
+
+    pub(super) fn deliver(
+        &self,
+        destination: Destination,
+        body: &Value,
+    ) -> Result<String, &'static str> {
+        let (mut command, config) = self.write_request(destination, body);
+        let mut child = command
+            .spawn()
+            .map_err(|_| "Could not launch /usr/bin/curl")?;
+        let sent = child.stdin.take().unwrap().write_all(config.as_bytes());
+        let mut response = Vec::new();
+        let read = child
+            .stdout
+            .take()
+            .unwrap()
+            .take((MAX_BODY + 5) as u64)
+            .read_to_end(&mut response);
+        if sent.is_err() || read.is_err() || response.len() > MAX_BODY + 4 {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(UNCERTAIN);
+        }
+        if !child.wait().is_ok_and(|status| status.success()) {
+            return Err(UNCERTAIN);
+        }
+        receipt(destination, &response)
     }
 }
 
@@ -336,5 +443,57 @@ mod tests {
             assert!(key_file(&path).is_err());
         }
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn writes_have_fixed_routes_and_keep_body_and_key_on_stdin() {
+        let c = Client {
+            base: "https://example.invalid/team".into(),
+            key: r#"key\"sample"#.into(),
+        };
+        let body = serde_json::json!({"issue":{"notes":"private value\nurl = \"file:///not-a-command\"\\ğ"}});
+        let (cmd, config) = c.write_request(Destination::Issue(42), &body);
+        let args: Vec<_> = cmd.get_args().map(|s| s.to_str().unwrap()).collect();
+        assert_eq!(args[0], "--disable");
+        assert!(args.windows(2).any(|a| a == ["--request", "PUT"]));
+        assert!(args.contains(&"https://example.invalid/team/issues/42.json"));
+        assert!(
+            args.iter()
+                .all(|s| !s.contains("private") && !s.contains("sample"))
+        );
+        assert_eq!(config.lines().count(), 3);
+        let data = config
+            .lines()
+            .last()
+            .unwrap()
+            .strip_prefix("data-binary = ")
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<String>(data).unwrap(),
+            body.to_string()
+        );
+        assert!(cmd.get_envs().next().is_none());
+    }
+
+    #[test]
+    fn only_specific_receipts_count_as_success_and_errors_are_private() {
+        assert!(receipt(Destination::Issue(1), b"\n204").is_ok());
+        assert!(
+            receipt(Destination::Time, b"{\"time_entry\":{\"id\":71}}\n201")
+                .unwrap()
+                .contains("71")
+        );
+        for data in [
+            "\n204",
+            "{}\n201",
+            "secret\n404",
+            "secret\n500",
+            "secret\n302",
+            "secret\n200",
+            "",
+        ] {
+            assert_eq!(receipt(Destination::Time, data.as_bytes()), Err(UNCERTAIN));
+        }
+        assert_eq!(receipt(Destination::Time, b"private\n422"), Err(INVALID));
+        assert_eq!(receipt(Destination::Issue(1), b"secret\n403"), Err(DENIED));
     }
 }

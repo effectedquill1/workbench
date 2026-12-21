@@ -9,11 +9,11 @@ const MAX_COMMENT_CHARS: usize = 8000;
 /// (for example `1.5`, `1,25`, `24`) and `H:MM` clock durations (`00`..=`59` minutes).
 pub fn hours(input: &str) -> Result<f64, &'static str> {
     if input.chars().any(char::is_control) {
-        return Err("hours contains control characters");
+        return Err("Use digits with a colon or a decimal separator.");
     }
     let s = input.trim();
     if s.is_empty() {
-        return Err("hours cannot be empty");
+        return Err("Enter the time spent on this issue.");
     }
     if let Some((h_str, m_str)) = s.split_once(':') {
         if !(1..=2).contains(&h_str.len())
@@ -21,16 +21,16 @@ pub fn hours(input: &str) -> Result<f64, &'static str> {
             || !h_str.bytes().all(|b| b.is_ascii_digit())
             || !m_str.bytes().all(|b| b.is_ascii_digit())
         {
-            return Err("invalid H:MM hours format");
+            return Err("Enter hours and minutes, such as 1:30.");
         }
         let h: u32 = h_str.parse().map_err(|_| "invalid hours")?;
         let m: u32 = m_str.parse().map_err(|_| "invalid minutes")?;
         if m > 59 {
-            return Err("minutes must be 00-59");
+            return Err("Use minutes from 00 to 59.");
         }
         let total_min = h * 60 + m;
         if total_min == 0 || total_min > MAX_MINUTES {
-            return Err("hours must be > 0 and <= 24");
+            return Err("Enter more than zero and at most 24 hours.");
         }
         return Ok(f64::from(total_min) / 60.0);
     }
@@ -38,25 +38,25 @@ pub fn hours(input: &str) -> Result<f64, &'static str> {
     let (int_str, frac_str) = match s.split_once(['.', ',']) {
         Some((i, f)) => {
             if !(1..=2).contains(&f.len()) || !f.bytes().all(|b| b.is_ascii_digit()) {
-                return Err("decimal hours allow up to two digits");
+                return Err("Use at most two decimal places.");
             }
             (i, f)
         }
         None => (s, ""),
     };
     if !(1..=2).contains(&int_str.len()) || !int_str.bytes().all(|b| b.is_ascii_digit()) {
-        return Err("invalid decimal hours format");
+        return Err("Enter hours as 1:30 or 1.5.");
     }
     let whole: u32 = int_str.parse().map_err(|_| "invalid hours")?;
     let frac: u32 = match frac_str.len() {
         0 => 0,
         1 => frac_str.parse::<u32>().map_err(|_| "invalid hours")? * 10,
         2 => frac_str.parse().map_err(|_| "invalid hours")?,
-        _ => return Err("decimal hours allow up to two digits"),
+        _ => return Err("Use at most two decimal places."),
     };
     let hundredths = whole * 100 + frac;
     if hundredths == 0 || hundredths > MAX_HOURS_HUNDREDTHS {
-        return Err("hours must be > 0 and <= 24");
+        return Err("Enter more than zero and at most 24 hours.");
     }
     Ok(f64::from(hundredths) / 100.0)
 }
@@ -64,7 +64,7 @@ pub fn hours(input: &str) -> Result<f64, &'static str> {
 /// Validates a Gregorian calendar date formatted strictly as `YYYY-MM-DD`.
 pub fn date(input: &str) -> Result<String, &'static str> {
     if input.chars().any(char::is_control) {
-        return Err("date contains control characters");
+        return Err("Use a date in YYYY-MM-DD format.");
     }
     let s = input.trim();
     let b = s.as_bytes();
@@ -75,13 +75,17 @@ pub fn date(input: &str) -> Result<String, &'static str> {
         || !b[5..7].iter().all(u8::is_ascii_digit)
         || !b[8..10].iter().all(u8::is_ascii_digit)
     {
-        return Err("date must use YYYY-MM-DD");
+        return Err("Use a date in YYYY-MM-DD format.");
     }
-    let year: u32 = s[0..4].parse().map_err(|_| "invalid year")?;
-    let month: u32 = s[5..7].parse().map_err(|_| "invalid month")?;
-    let day: u32 = s[8..10].parse().map_err(|_| "invalid day")?;
+    let year: u32 = s[0..4]
+        .parse()
+        .map_err(|_| "Enter a four-digit year after 0000.")?;
+    let month: u32 = s[5..7].parse().map_err(|_| "Use a month from 01 to 12.")?;
+    let day: u32 = s[8..10]
+        .parse()
+        .map_err(|_| "Enter a valid day for this month.")?;
     if year == 0 {
-        return Err("invalid year");
+        return Err("Enter a four-digit year after 0000.");
     }
     let leap = (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400);
     let max_day = match month {
@@ -89,10 +93,10 @@ pub fn date(input: &str) -> Result<String, &'static str> {
         4 | 6 | 9 | 11 => 30,
         2 if leap => 29,
         2 => 28,
-        _ => return Err("invalid month"),
+        _ => return Err("Use a month from 01 to 12."),
     };
     if day == 0 || day > max_day {
-        return Err("invalid day");
+        return Err("Enter a valid day for this month.");
     }
     Ok(s.to_owned())
 }
@@ -103,14 +107,14 @@ pub fn date(input: &str) -> Result<String, &'static str> {
 /// strings only when `time == true`, and enforces `255` (time) or `8000` (comment) chars.
 pub fn message(input: &str, time: bool) -> Result<String, &'static str> {
     if input.chars().any(|c| c.is_control() && c != '\n') {
-        return Err("message contains control characters");
+        return Err("Remove tabs and other control characters.");
     }
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return if time {
             Ok(String::new())
         } else {
-            Err("comment cannot be empty")
+            Err("Enter a comment to review.")
         };
     }
     let limit = if time {
@@ -119,7 +123,11 @@ pub fn message(input: &str, time: bool) -> Result<String, &'static str> {
         MAX_COMMENT_CHARS
     };
     if trimmed.chars().count() > limit {
-        return Err("message exceeds character limit");
+        return Err(if time {
+            "Keep the description within 255 characters."
+        } else {
+            "Keep the comment within 8,000 characters."
+        });
     }
     Ok(trimmed.to_owned())
 }

@@ -126,7 +126,7 @@ fn positive(v: &Value) -> Option<u64> {
 }
 
 /// Not blank, not too long, and free of control, invisible and direction characters.
-fn visible(s: &str) -> bool {
+pub(super) fn visible(s: &str) -> bool {
     let hidden = |c: char| {
         c.is_control()
             || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}')

@@ -1,4 +1,5 @@
 //! Redmine import shared by the desktop and the headless user service.
+pub mod actions;
 mod catalog;
 mod client;
 pub mod links;
