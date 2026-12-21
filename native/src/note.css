@@ -10,3 +10,20 @@
 .note-watch .banner-title { color: #ffb3b9; font-weight: 600; font-size: 14px; }
 .note-watch .watch-state { font-size: 13px; font-weight: 500; }
 .note-watch textview, .note-watch textview text { background: transparent; }
+
+/* Keep the writing surface distinct from the amber Herdr input state. */
+.card.note-watch.editing { border-color: #c7aaf6; box-shadow: 0 0 0 1px rgba(196,176,238,0.5); }
+.note-watch.editing textview text { background-color: rgba(16, 19, 32, 0.72); caret-color: #e2ccff; }
+.note-watch.editing .bar-bottom { background-color: rgba(44, 36, 64, 0.84); }
+.note-watch .bar-bottom { padding: 0 14px; }
+.note-watch .bar-bottom button { padding: 5px 10px; }
+.note-watch .watch-state.draft { color: #dfc5ff; }
+.note-watch .save-note { color: #241635; font-weight: 600; background-color: #ccb1f6; border: 1px solid #dfcaff; }
+.note-watch .save-note:hover { background-color: #e3ccff; }
+.note-watch .save-note:disabled { opacity: 0.55; }
+.note-watch .save-note:focus-visible { outline: 2px solid #efe6ff; outline-offset: 2px; }
+.note-watch textview:focus-within { box-shadow: none; }
+window.dialog.message { background-color: #161d2a; color: #edf3f9; }
+window.dialog.message button { color: #ded4f7; background-color: #282e41; padding: 10px 14px; }
+window.dialog.message button:hover { background-color: #414a62; }
+window.dialog.message button:focus-visible { outline: 2px solid #cab4f1; outline-offset: -3px; }

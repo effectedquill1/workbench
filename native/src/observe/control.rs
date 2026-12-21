@@ -19,7 +19,7 @@ use vte4::TerminalExt;
 
 const ATTACH_LIMIT: Duration = Duration::from_secs(4);
 const FRESH: Duration = Duration::from_secs(3);
-const OBSERVE: &str = "Read only   ·   Take control to type in the selected Herdr terminal.";
+const OBSERVE: &str = "Terminal input off   ·   Take control to type in Herdr.";
 const TYPING: &str =
     "Typing in Herdr   ·   Shift + Esc releases control   ·   Ctrl Shift V pastes one line";
 
@@ -433,6 +433,12 @@ impl Control {
             return Stop;
         }
         if !self.busy() {
+            if let Some(view) = self.view.upgrade()
+                && view.pages.visible_child_name().as_deref() == Some("desk")
+                && view.notes.shortcut(key, mods)
+            {
+                return Stop;
+            }
             return Proceed;
         }
         if key == Key::Escape && shift {

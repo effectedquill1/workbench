@@ -1,11 +1,10 @@
 //! Saves personal notes into an Obsidian vault.
 //!
-//! A save never follows a link, never writes into imported Redmine pages and never
-//! replaces bytes it was not shown. The note's folder is pinned by descriptor while
-//! walking down from `/`. The new text is staged in a private file beside the note and
+//! A save refuses symlinks, imported Redmine pages and stale contents.
+//! Pin the note's folder by descriptor while walking down from `/`. The new text is staged in a private file beside the note and
 //! synced. Just before it takes the note's name, the path, the file and its bytes are
-//! checked again. Replacing swaps the two names atomically and checks the file that came
-//! out, so a change that lands after the last check is swapped straight back.
+//! checked again. On filesystems with atomic exchange, verify the displaced
+//! version too and attempt to restore it if it changed during the swap.
 
 use std::{
     ffi::{CStr, CString, OsStr},
@@ -25,10 +24,10 @@ use std::{
 };
 
 /// Larger texts are refused, matching what the note pane loads.
-const LIMIT: usize = 1024 * 1024;
+const LIMIT: usize = super::LIMIT as usize;
 
-/// Why a save failed. Only `Io` from the final folder sync comes after the note was
-/// replaced; every other error leaves the note exactly as it was.
+/// A failed final sync or a second writer during rollback can leave the disk
+/// contents uncertain. Keep the editor draft on every failure.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     /// The note changed, appeared or disappeared since it was loaded.
@@ -47,11 +46,10 @@ pub enum Error {
 
 /// Write `text` to the note at `path`, a plain absolute path to a Markdown file.
 ///
-/// With `Some(expected)`, the note must be a plain file holding exactly `expected`; it
-/// is replaced and keeps its permission bits. With `None`, the note must not exist and
-/// is created. Only for a path ending in `Notes/Redmine/<issue number>.md` may those two
-/// folders be created too, under a folder that already exists. Both strings are raw
-/// file bytes, byte order mark included.
+/// With `Some(expected)`, replace a regular file with matching content and keep
+/// its permission bits. With `None`, create a new file exclusively. Only issue
+/// notes and their first recovery copies can create missing Notes/Redmine
+/// folders. Both strings include any byte order mark.
 pub fn save(path: &Path, expected: Option<&str>, text: &str) -> Result<(), Error> {
     let target = Target::parse(path)?;
     let text = text.as_bytes();
@@ -100,10 +98,10 @@ impl Target {
         let Some((name, folders)) = names.split_last() else {
             return Err(Error::Unsafe);
         };
-        let generated = names
-            .windows(2)
-            .any(|pair| ascii_eq(pair[0], "Generated") && ascii_eq(pair[1], "Redmine"));
-        if plain != path.as_os_str().as_bytes() || generated || !markdown(name) {
+        if plain != path.as_os_str().as_bytes()
+            || super::paths::protected(path)
+            || !super::is_markdown(path)
+        {
             return Err(Error::Unsafe);
         }
         let issue_note =
@@ -117,23 +115,12 @@ impl Target {
     }
 }
 
-/// Byte-exact names miss `generated/redmine` on a case-insensitive filesystem.
-fn ascii_eq(name: &OsStr, word: &str) -> bool {
-    name.as_bytes().eq_ignore_ascii_case(word.as_bytes())
-}
-
-fn markdown(name: &OsStr) -> bool {
-    Path::new(name)
-        .extension()
-        .is_some_and(|e| ascii_eq(e, "md") || ascii_eq(e, "markdown"))
-}
-
-/// `12.md`, as the importer names issue notes: a positive number with no sign or
-/// leading zero.
+/// The first save may create either the issue note or its first copy.
 fn issue(name: &OsStr) -> bool {
     name.to_str()
         .and_then(|name| name.strip_suffix(".md"))
         .is_some_and(|stem| {
+            let stem = stem.strip_suffix(" (copy)").unwrap_or(stem);
             stem.parse::<u64>()
                 .is_ok_and(|n| n > 0 && n.to_string() == stem)
         })
@@ -229,8 +216,10 @@ fn replace(folder: &Folder, expected: &[u8], text: &[u8]) -> Result<(), Error> {
     let (dir, name) = (folder.dir(), &folder.target.name);
     let seen = look(dir, name).map_err(|e| walk_error(&e, Error::Conflict))?;
     plain_file(&seen)?;
-    let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY;
+    let flags = libc::O_RDWR | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY;
     let file = open_at(dir, name, flags, 0).map_err(|e| walk_error(&e, Error::Conflict))?;
+    // Serialize concurrent Workbench editors that opened this inode.
+    file.try_lock().map_err(|_| Error::Io)?;
     let opened = file.metadata().map_err(|_| Error::Io)?;
     if !same(&seen, &opened) || !holds(&file, expected)? {
         return Err(Error::Conflict);
@@ -258,7 +247,7 @@ fn replace(folder: &Folder, expected: &[u8], text: &[u8]) -> Result<(), Error> {
 fn create(folder: &Folder, text: &[u8]) -> Result<(), Error> {
     let (dir, name) = (folder.dir(), &folder.target.name);
     absent(dir, name)?;
-    let staged = Staged::write(dir, text, new_mode(), None)?;
+    let staged = Staged::write(dir, text, 0o600, None)?;
     pause(Step::Staged);
     folder.still_there()?;
     absent(dir, name)?;
@@ -324,6 +313,15 @@ impl<'a> Staged<'a> {
         Err(Error::Io)
     }
 
+    fn verify_name(&self) -> Result<(), Error> {
+        let there = look(self.dir, &self.name).map_err(|_| Error::Conflict)?;
+        let ours = self.file.metadata().map_err(|_| Error::Io)?;
+        if there.nlink() != 1 || !same(&there, &ours) {
+            return Err(Error::Conflict);
+        }
+        Ok(())
+    }
+
     /// Swap the staged text in for the checked note. The file that comes out must be
     /// the one checked, still holding `expected`; anything else is swapped straight back.
     fn swap_in(
@@ -333,6 +331,7 @@ impl<'a> Staged<'a> {
         checked: &Metadata,
         expected: &[u8],
     ) -> Result<(), Error> {
+        self.verify_name()?;
         match rename2(self.dir, &self.name, name, libc::RENAME_EXCHANGE) {
             Ok(()) => {}
             // Without an atomic swap the check just made was the last one.
@@ -356,7 +355,13 @@ impl<'a> Staged<'a> {
             unsafe { libc::unlinkat(self.dir.as_raw_fd(), self.name.as_ptr(), 0) };
             return Ok(());
         }
-        if rename2(self.dir, &self.name, name, libc::RENAME_EXCHANGE).is_err() {
+        // Never swap a later writer's file back into our hidden staging path.
+        if !look(self.dir, name)
+            .ok()
+            .zip(self.file.metadata().ok())
+            .is_some_and(|(there, ours)| same(&there, &ours))
+            || rename2(self.dir, &self.name, name, libc::RENAME_EXCHANGE).is_err()
+        {
             // The other text stays under the staging name rather than being removed.
             self.live = false;
         }
@@ -369,6 +374,7 @@ impl<'a> Staged<'a> {
             io::ErrorKind::AlreadyExists => Error::Conflict,
             _ => Error::Io,
         };
+        self.verify_name()?;
         match rename2(self.dir, &self.name, name, libc::RENAME_NOREPLACE) {
             Ok(()) => {
                 self.live = false;
@@ -448,21 +454,6 @@ fn walk_error(e: &io::Error, missing: Error) -> Error {
     }
 }
 
-/// Permission bits for a new note, as an editor would create it: 0666 less the umask.
-/// Reading the umask from /proc avoids changing it under other threads. Without /proc
-/// the note is private to its owner.
-fn new_mode() -> u32 {
-    let umask = std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix("Umask:"))
-                .and_then(|mask| u32::from_str_radix(mask.trim(), 8).ok())
-        });
-    0o666 & !umask.unwrap_or(0o077)
-}
-
 fn retry(mut call: impl FnMut() -> c_int) -> io::Result<c_int> {
     loop {
         let result = call();
@@ -507,7 +498,7 @@ fn look(dir: &File, name: &CStr) -> io::Result<Metadata> {
 }
 
 fn mkdir(dir: &File, name: &CStr) -> io::Result<()> {
-    retry(|| unsafe { libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), 0o777) }).map(drop)
+    retry(|| unsafe { libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), 0o700) }).map(drop)
 }
 
 /// Make the folder's entries durable. The handle may be `O_PATH`, so reopen it.
@@ -708,8 +699,7 @@ mod tests {
         let note = t.path("new.md");
         assert_eq!(save(&note, None, "first"), Ok(()));
         assert_eq!(bytes(&note).unwrap(), b"first");
-        assert_eq!(meta(&note).mode() & 0o7777, new_mode());
-        assert_eq!(new_mode() & !0o666, 0);
+        assert_eq!(meta(&note).mode() & 0o7777, 0o600);
         assert_eq!(save(&note, None, "second"), Err(Error::Conflict));
         assert_eq!(bytes(&note).unwrap(), b"first");
         assert_eq!(save(&t.path("empty.md"), None, ""), Ok(()));
@@ -1025,6 +1015,24 @@ mod tests {
         assert_eq!(bytes(&t.path("moved/n.md")).unwrap(), b"same");
         assert_eq!(bytes(&elsewhere).unwrap(), b"same");
         assert!(t.leftovers().is_empty());
+    }
+
+    #[test]
+    fn a_changed_staging_name_cannot_publish_or_delete_an_unrelated_file() {
+        let t = Scratch::new("renamed-stage");
+        let note = t.file("note.md", "base");
+        let dir = File::open(&t.0).unwrap();
+        let stage = Staged::write(&dir, b"draft", 0o600, None).unwrap();
+        let tmp = t.path(stage.name.to_str().unwrap());
+        fs::rename(&tmp, t.path("moved")).unwrap();
+        fs::write(&tmp, "unrelated").unwrap();
+        let old = File::open(&note).unwrap();
+        assert_eq!(
+            stage.swap_in(c"note.md", &old, &meta(&note), b"base"),
+            Err(Error::Conflict)
+        );
+        assert_eq!(bytes(&note).unwrap(), b"base");
+        assert_eq!(bytes(&tmp).unwrap(), b"unrelated");
     }
 
     #[test]

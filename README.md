@@ -2,7 +2,7 @@
 
 A Linux desktop for working in a Herdr terminal beside an Obsidian note and its Redmine issue.
 
-**[Live observer](#observe-a-local-session)** follows one Herdr pane and one file you choose. You can [start a new tool](#start-and-reconnect-tools) or find agents that need you. Click **Observe live** in the sample window to connect. [Take control](#type-in-a-live-terminal) lets you reply to the selected agent. Notes open read-only.
+**[Live observer](#observe-a-local-session)** follows one Herdr pane and one file you choose. You can [start a new tool](#start-and-reconnect-tools) or find agents that need you. Click **Observe live** in the sample window to connect. [Take control](#type-in-a-live-terminal) lets you reply to the selected agent. [Edit a personal note](#edit-personal-notes) without changing the imported issue.
 
 **[Agent map](#explore-the-live-agent-map)** connects imported Redmine projects, their generated Obsidian notes and the Herdr panes you link. Press **Ctrl+M** in the live observer.
 
@@ -68,7 +68,7 @@ cargo run --locked --manifest-path native/Cargo.toml -- --observe
 
 1. The left rail lists panes from the local `default` session. For a named session, enter its name and click **Connect**. No screen is requested until you select a pane.
 2. Choose a pane to follow its visible text. Drag the divider or scroll to see a larger terminal. **Stop viewing** clears the displayed frame. **Ctrl+Q** closes the observer and leaves Herdr running.
-3. Click **Choose note** to follow one local `.md` or `.markdown` file. Edit it in Obsidian and save. Workbench reloads after the save, including when an editor replaces the file. You can read a note while Herdr is offline.
+3. Click **Choose note** to follow one local `.md` or `.markdown` file. Choose **Edit** to write in Workbench, or keep editing in Obsidian. You can read and save notes while Herdr is offline.
 
 To start with a specific pane and note, substitute your session name, pane ID and file path in this example.
 
@@ -82,6 +82,27 @@ The observer uses Herdr's local status command to locate its Unix socket. It req
 Notes must be UTF-8 text without NUL bytes and at most 1 MiB. A missing or unreadable file shows an error and keeps any last good copy visible. Workbench watches only the chosen file. It does not scan the vault, send the note to an agent, save terminal output or require a Redmine key.
 
 The [protocol 22 schema excerpt](native/schema/herdr-0.9.1-observe.json) comes from `herdr api schema --json`. It contains the request and success response variants for `session.snapshot`, `pane.read` and `pane.get`, with their referenced definitions. The observer rejects other protocol versions.
+
+### Edit personal notes
+
+Open an imported issue from **Issues** or the Agent map. Its Redmine summary stays read-only. Click **My note** or press **Ctrl+Shift+N** to open the matching personal note. If it does not exist, Workbench starts a draft with an Obsidian link back to the issue. Nothing is created until you save.
+
+![A personal Obsidian note beside a linked terminal in Workbench](docs/images/live-edit.png)
+
+| Action | Shortcut |
+| --- | --- |
+| Edit a chosen Markdown file or finish editing | Ctrl+E |
+| Save changes | Ctrl+S |
+| Save the draft as a separate copy | Ctrl+Shift+S |
+| Switch between a linked issue and your note | Ctrl+Shift+N |
+
+Click the note pane to release terminal control before using editor shortcuts. A violet border marks the editor. **Unsaved** means your draft is still in memory. Closing or replacing a draft prompts you to save, discard or keep editing. Workbench has no autosave or crash recovery.
+
+For example, issue 1842 in project 7 has a summary at `Generated/Redmine/7/1842.md` and a personal note at `Notes/Redmine/1842.md`. The importer manages the summary. Your notes stay local and Workbench sends no edits to Redmine or an agent.
+
+If another editor changes a clean note, Workbench reloads it. If you have unsaved changes, **Save a copy** keeps both versions and opens the new file, such as `Plan (copy).md`. **Reload from disk** lets you discard the draft after confirmation. Workbench checks the current file against the version you opened before replacing it. Avoid saving the same file in two editors at the exact same time. Another application can still write through an old file handle or change the file during the final replacement.
+
+New personal notes and copies are private to your account (mode `0600`). Workbench preserves the original permission bits and group when replacing a file. Atomic replacement changes the file’s inode and does not preserve extended attributes or custom access control lists.
 
 ### Type in a live terminal
 
@@ -160,7 +181,7 @@ The desktop and the headless `workbench-sync` command use the same importer. The
 | --- | --- |
 | `Generated/Redmine/Index.md` | Workbench updates this project index after the issue pages. |
 | `Generated/Redmine/7/42.md` | Workbench manages the summary for issue 42 in project 7. |
-| `Notes/Redmine/42.md` | Follow **My notes** in Obsidian to create your personal note. The importer never writes here. |
+| `Notes/Redmine/42.md` | Choose **My note** in Workbench or follow **My notes** in Obsidian. The importer never writes here. |
 
 Only project IDs and names, issue IDs, subjects, status, assignee names, due dates and update timestamps are retained. Descriptions and attachments are excluded. The client uses GET requests to the [projects API](https://www.redmine.org/projects/redmine/wiki/Rest_Projects) and [issues API](https://www.redmine.org/projects/redmine/wiki/Rest_Issues). It does not post changes to Redmine. The key passes to curl over standard input. TLS errors, redirects, inconsistent pagination and access failures stop the import.
 
@@ -207,6 +228,12 @@ native/tests/herdr-fixture.sh native/target/debug/workbench-preview
 ```
 
 Watch the counter advance and the note change to revision 2. Resize the window, leave control off, try typing in the terminal and close it. The fixture checks for unexpected input and size changes, verifies that the same process survived, then stops its temporary server. It uses a private temporary home directory.
+
+The note editor test uses a temporary vault, Python 3, Xvfb, xauth and xdotool. It checks manual saves, external changes, recovery copies, discard, encoding and generated notes.
+
+```sh
+native/tests/note-edit.sh native/target/debug/workbench-preview
+```
 
 To check live control, use the private keyboard fixture. It runs a byte counter in place of a shell on a separate Xvfb display. It requires Herdr 0.9.1, Xvfb, xauth, xdotool and system Python 3.11+ with PyGObject and GTK 4. Set `WB_TEST_IDLE=1` to include the full 60-second timeout. Set `WB_TEST_TUI=1` to run alongside a private Herdr interface and verify both the text grid and restoration of pixel dimensions.
 

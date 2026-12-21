@@ -25,7 +25,7 @@ struct Observer {
     map: OnceCell<Rc<map::Map>>,
     pages: gtk::Stack,
     rail: Pane,
-    split: gtk::Paned,
+    notes: Rc<note::Watch>,
     client: RefCell<Client>,
     generation: Cell<u64>,
     next: Cell<Instant>,
@@ -485,8 +485,8 @@ pub fn open(app: &Application, opts: Options) {
     card.append(&bottom);
     split.set_start_child(Some(&card));
     let notes = note::pane(opts.note);
-    notes.set_width_request(365);
-    split.set_end_child(Some(&notes));
+    notes.card.set_width_request(365);
+    split.set_end_child(Some(&notes.card));
     body.append(&split);
     let foot = row("footer", 12);
     let hint = flexible(label("", "hint"));
@@ -501,7 +501,7 @@ pub fn open(app: &Application, opts: Options) {
         map: OnceCell::new(),
         pages,
         rail,
-        split,
+        notes,
         client: RefCell::new(Client::new(
             opts.session,
             opts.pane.map(|id| Selection { id, terminal: None }),
@@ -530,6 +530,24 @@ pub fn open(app: &Application, opts: Options) {
     let weak = Rc::downgrade(&view);
     let control = control::Control::mount(&view, &win, &card, &bottom, lock, mode, hint);
     view.control.set(control).ok().unwrap();
+    // A click anywhere in the note card ends terminal input, including
+    // non-focusable buttons and text selections.
+    let clicks = gtk::GestureClick::new();
+    clicks.set_button(0);
+    clicks.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let control = Rc::downgrade(view.control());
+    clicks.connect_pressed(move |_, _, _, _| {
+        if let Some(ctl) = control.upgrade() {
+            ctl.release("Editing notes   ·   Terminal input off");
+        }
+    });
+    view.notes.card.add_controller(clicks);
+    let notes = Rc::downgrade(&view.notes);
+    win.connect_close_request(move |win| {
+        notes
+            .upgrade()
+            .map_or(glib::Propagation::Proceed, |notes| notes.close_request(win))
+    });
     let graph = map::Map::mount(&view, &win, &modes);
     view.map.set(graph).ok().unwrap();
     let parent = win.downgrade();

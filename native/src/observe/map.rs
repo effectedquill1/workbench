@@ -9,7 +9,7 @@ use crate::{
     activity::Activity,
     flexible, glib,
     herdr::{PaneInfo, Selection},
-    icon, label, note, row,
+    icon, label, row,
     tools::TOOLS,
 };
 use gtk::{gio, prelude::*};
@@ -439,6 +439,27 @@ impl Map {
     }
 
     fn focus(self: &Rc<Self>, session: &str, pane: Option<&Selection>, target: Option<Target>) {
+        let Some(view) = self.view.upgrade() else {
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        let session = session.to_owned();
+        let pane = pane.cloned();
+        view.notes.before_change(move |_| {
+            if let Some(map) = weak.upgrade()
+                && map.visible()
+            {
+                map.open_verified(&session, pane.as_ref(), target);
+            }
+        });
+    }
+
+    fn open_verified(
+        self: &Rc<Self>,
+        session: &str,
+        pane: Option<&Selection>,
+        target: Option<Target>,
+    ) {
         if self.loading.get() {
             return;
         }
@@ -501,9 +522,7 @@ impl Map {
                 .set_label("This pane changed. Select a current terminal.");
             return;
         }
-        let notes = note::generated(path);
-        notes.set_width_request(365);
-        view.split.set_end_child(Some(&notes));
+        view.notes.open_generated(path);
         self.mode(1);
         view.select(session.to_owned(), pane.cloned());
     }
