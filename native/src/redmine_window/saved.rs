@@ -237,21 +237,8 @@ impl Picker {
                     p.destination.set_text(&target);
                     p.destination.set_tooltip_text(Some(&target));
                     let mut paths = String::new();
-                    for (change, names) in
-                        [("New", plan.new_files()), ("Changed", plan.changed_files())]
-                    {
-                        for name in names {
-                            paths.push_str(&format!("{change:<10}{name}\n"));
-                        }
-                    }
-                    if paths.is_empty() {
-                        paths.push_str("No Markdown changes. Apply to refresh the import time.");
-                    }
-                    let buf = p.files.buffer();
-                    buf.set_text(&paths);
-                    let mut start = buf.start_iter();
-                    buf.place_cursor(&start);
-                    p.files.scroll_to_iter(&mut start, 0., true, 0., 0.);
+                    super::append_changes(&mut paths, &plan);
+                    super::show_changes(&p.files, &paths);
                     p.plan.replace(Some(plan));
                     p.enter(Step::Reviewing, &message, false);
                 }

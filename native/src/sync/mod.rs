@@ -2,12 +2,15 @@
 pub mod actions;
 mod catalog;
 mod client;
+mod connection;
 pub mod links;
 mod markdown;
 mod pages;
 mod vault;
 
 pub use catalog::{GraphCatalog, GraphIssue, graph_catalog};
+pub use client::VerifiedKey;
+pub use connection::{Connection, connect};
 use gtk::glib;
 use serde_json::{Value, json};
 use std::{
@@ -57,6 +60,11 @@ fn config_path() -> Result<PathBuf> {
 }
 
 impl Storage {
+    fn credential_path(&self, base: &str) -> Result<PathBuf> {
+        let directory = self.config.parent().ok_or(SETTINGS_ERROR)?;
+        Ok(directory.join(format!("redmine-{}.key", &digest(base.as_bytes())[..16])))
+    }
+
     fn for_vault(path: &Path) -> Result<Self> {
         let config = config_path()?;
         vault::directories(path, false)?;
@@ -100,7 +108,7 @@ impl Settings {
         })
     }
 
-    fn checked(&self) -> Result<Self> {
+    fn checked_connection(&self) -> Result<Self> {
         let path = Path::new(&self.vault);
         vault::directories(path, false)?;
         if !path.is_dir() {
@@ -114,6 +122,11 @@ impl Settings {
             .ok_or(SETTINGS_ERROR)?
             .to_owned();
         s.url = client::endpoint(&self.url)?;
+        Ok(s)
+    }
+
+    fn checked(&self) -> Result<Self> {
+        let mut s = self.checked_connection()?;
         s.projects.sort_unstable();
         s.projects.dedup();
         if s.projects.is_empty() || s.projects.contains(&0) {
@@ -125,8 +138,7 @@ impl Settings {
         Ok(s)
     }
 
-    fn client(&self) -> Result<client::Client> {
-        let key = Path::new(&self.key_file);
+    fn check_key_path(&self, key: &Path) -> Result<()> {
         if key == config_path()? || key.starts_with(location("XDG_STATE_HOME", ".local/state")?) {
             return Err("Use a separate API key file, outside the settings and state files.");
         }
@@ -137,6 +149,12 @@ impl Settings {
         {
             return Err("Keep the API key file outside the vault.");
         }
+        Ok(())
+    }
+
+    fn client(&self) -> Result<client::Client> {
+        let key = Path::new(&self.key_file);
+        self.check_key_path(key)?;
         client::Client::new(&self.url, key)
     }
 }
@@ -165,6 +183,11 @@ pub fn load() -> Result<Settings> {
     }
 }
 
+/// Validate the saved credential locally. No request is made to Redmine.
+pub fn check_credential(s: &Settings) -> Result<()> {
+    s.client().map(drop)
+}
+
 /// Store an explicitly submitted key separately from both the vault and JSON
 /// settings. Never replace a different credential, even for the same server.
 pub fn store_key(s: &Settings, key: &str) -> Result<String> {
@@ -175,13 +198,12 @@ pub fn store_key(s: &Settings, key: &str) -> Result<String> {
         return Err("Choose a vault folder before saving a key.");
     }
     let storage = Storage::for_vault(vault)?;
-    if key.is_empty() || key.len() > 512 || !key.bytes().all(|b| b.is_ascii_graphic()) {
-        return Err("Use a single API key without spaces or line breaks.");
-    }
+    client::validate_key(key)?;
+    let path = storage.credential_path(&base)?;
+    s.check_key_path(&path)?;
     let directory = storage.config.parent().ok_or(SETTINGS_ERROR)?;
     vault::directories(directory, true)?;
     settings_file(&storage.config)?;
-    let path = directory.join(format!("redmine-{}.key", &digest(base.as_bytes())[..16]));
     let name = path.to_str().ok_or(SETTINGS_ERROR)?.to_owned();
     if let Some(existing) = vault::read(&path, 515)? {
         if existing != key.as_bytes() {
@@ -205,7 +227,11 @@ pub fn store_key(s: &Settings, key: &str) -> Result<String> {
 
 pub fn projects(s: &Settings) -> Result<Vec<(u64, String)>> {
     let client = s.client()?;
-    let mut result: Vec<_> = pages::projects(&mut |p| client.get(p))?
+    listed_projects(&mut |p| client.get(p))
+}
+
+fn listed_projects(get: &mut impl FnMut(&str) -> Result<Value>) -> Result<Vec<(u64, String)>> {
+    let mut result: Vec<_> = pages::projects(get)?
         .into_iter()
         .map(|v| {
             (
@@ -221,6 +247,7 @@ pub fn projects(s: &Settings) -> Result<Vec<(u64, String)>> {
 pub struct Plan {
     vault: PathBuf,
     files: Vec<Change>,
+    verified: Option<(Settings, VerifiedKey)>,
     summary: String,
     created: Vec<String>,
     updated: Vec<String>,
@@ -249,6 +276,9 @@ impl Plan {
 pub fn apply(plan: Plan) -> Result<String> {
     if plan.blocked {
         return Err(vault::CONFLICT);
+    }
+    if let Some((settings, verified)) = &plan.verified {
+        verified.check(&settings.client()?)?;
     }
     vault::publish(&plan.vault, &plan.files)?;
     Ok(format!("Saved. {}", plan.summary))
@@ -295,17 +325,25 @@ pub fn status(s: &Settings) -> Result<String> {
 }
 
 pub fn preview(s: &Settings) -> Result<Plan> {
-    prepare(s, true)
+    prepare(s, true, None)
+}
+
+/// The setup preview and publication must use the credential tested at connect.
+pub fn preview_verified(s: &Settings, verified: &VerifiedKey) -> Result<Plan> {
+    prepare(s, true, Some(verified))
 }
 
 pub fn preview_saved(s: &Settings) -> Result<Plan> {
-    prepare(s, false)
+    prepare(s, false, None)
 }
 
-fn prepare(s: &Settings, save_settings: bool) -> Result<Plan> {
+fn prepare(s: &Settings, save_settings: bool, verified: Option<&VerifiedKey>) -> Result<Plan> {
     let s = s.checked()?;
     let storage = Storage::for_vault(Path::new(&s.vault))?;
     let client = s.client()?;
+    if let Some(verified) = verified {
+        verified.check(&client)?;
+    }
     let now = glib::DateTime::now_utc()
         .map_err(|_| STATE_ERROR)?
         .to_unix();
@@ -318,9 +356,12 @@ fn prepare(s: &Settings, save_settings: bool) -> Result<Plan> {
         .map_err(|_| SETTINGS_ERROR)?
         .as_nanos()
         .to_string();
-    plan(s, storage, now, &stamp, save_settings, &mut |p| {
+    let binding = verified.map(|key| (s.clone(), key.clone()));
+    let mut preview = plan(s, storage, now, &stamp, save_settings, &mut |p| {
         client.get(p)
-    })
+    })?;
+    preview.verified = binding;
+    Ok(preview)
 }
 
 fn timestamp(seconds: i64) -> Result<String> {
@@ -468,6 +509,7 @@ fn plan(
     Ok(Plan {
         vault: s.vault.into(),
         files,
+        verified: None,
         summary,
         created,
         updated,

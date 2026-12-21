@@ -13,7 +13,7 @@ Workbench is an experimental Linux workspace. The goal is to put a Redmine issue
 
 ## Status
 
-**Phase 10 is ready to try.** [Check the last import and refresh saved issues](../README.md#refresh-saved-issues) without reopening the connection settings. [Review and send a Redmine update](../README.md#update-a-redmine-issue) from an imported summary or its linked note. The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Open a terminal read-only and [take control](../README.md#type-in-a-live-terminal) to type in it. [Edit personal notes](../README.md#edit-personal-notes) in Workbench or Obsidian. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The [Agent map](../README.md#explore-the-live-agent-map) connects live Herdr panes to saved issues and generated notes. The default sample and the browser still use fictional data.
+**Phase 11 is ready to try.** [Connect your Redmine account and Obsidian vault](../README.md#bring-redmine-issues-into-obsidian) from the desktop. [Check the last import and refresh saved issues](../README.md#refresh-saved-issues) without reopening the connection settings. [Review and send a Redmine update](../README.md#update-a-redmine-issue) from an imported summary or its linked note. The [desktop observer](../README.md#observe-a-local-session) can [start tools and reconnect to live agents](../README.md#start-and-reconnect-tools) in Herdr. Open a terminal read-only and [take control](../README.md#type-in-a-live-terminal) to type in it. [Edit personal notes](../README.md#edit-personal-notes) in Workbench or Obsidian. The [shell lab](../README.md#try-the-shell-lab) supports controlled typing in its own disposable Bash. The [Redmine importer](../README.md#bring-redmine-issues-into-obsidian) writes selected issue summaries into Obsidian and provides an optional systemd user timer. The [Agent map](../README.md#explore-the-live-agent-map) connects live Herdr panes to saved issues and generated notes. The default sample and the browser still use fictional data.
 
 | Simulated in V3 | Becomes real in |
 | --- | --- |
@@ -110,6 +110,13 @@ The **Issues** picker shows the age of the local import and the optional user ti
 
 - Local edits and newer imports invalidate the preview. A background refresh with unchanged Markdown still protects the newer snapshot.
 - The [isolated refresh test](../native/tests/saved-refresh.sh) checks offline browsing, the timer indicator, preview cancellation, confirmed apply and conflict handling.
+
+### 11 · Guided setup and optional scheduling
+
+**Redmine** walks through connection, project selection, review and background sync. New keys are saved only after the server verifies the account and returns accessible projects. Project search accepts words or exact IDs. Preview and apply check that the verified credential is still in use.
+
+- Choosing **Finish** leaves the existing schedule unchanged. The user can enable or disable an installed timer from a separate confirmation screen. Workbench reads back the result.
+- The [isolated setup test](../native/tests/setup.sh) runs against a temporary vault, fictional HTTPS responses and a simulated systemd user manager. It covers rejected credentials, changes during review, import and both timer actions.
 
 ## Not planned
 

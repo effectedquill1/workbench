@@ -433,6 +433,18 @@ impl Control {
             return Stop;
         }
         if !self.busy() {
+            if ctrl
+                && !shift
+                && lower == Key::comma
+                && !mods.intersects(Mods::ALT_MASK | Mods::SUPER_MASK)
+                && let Some(app) = controller
+                    .widget()
+                    .and_downcast::<ApplicationWindow>()
+                    .and_then(|w| w.application())
+            {
+                crate::redmine_window::open(&app);
+                return Stop;
+            }
             if let Some(view) = self.view.upgrade()
                 && view.pages.visible_child_name().as_deref() == Some("desk")
                 && view.notes.shortcut(key, mods)

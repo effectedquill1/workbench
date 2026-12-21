@@ -6,7 +6,7 @@ A Linux desktop for working in a Herdr terminal beside an Obsidian note and its 
 
 **[Agent map](#explore-the-live-agent-map)** connects imported Redmine projects, their generated Obsidian notes and the Herdr panes you link. Press **Ctrl+M** in the live observer.
 
-**[Redmine import](#bring-redmine-issues-into-obsidian)** lets you select projects, preview changes and save Markdown into a vault. Open **Issues** in the observer to search the last import offline or [preview a refresh](#refresh-saved-issues). With a connection, [update one issue](#update-a-redmine-issue) after reviewing the change.
+**[Redmine setup](#bring-redmine-issues-into-obsidian)** connects your account and vault, previews Markdown changes and lets you opt into automatic imports. Open **Issues** in the observer to search the last import offline or [preview a refresh](#refresh-saved-issues). With a connection, [update one issue](#update-a-redmine-issue) after reviewing the change.
 
 **[Shell lab](#try-the-shell-lab)** provides a disposable Bash for testing keyboard input, paste and resizing. It has its own terminal and never routes keys to a Herdr session.
 
@@ -172,10 +172,20 @@ Paste accepts up to 1,024 bytes of plain text without control characters or line
 
 The desktop and the headless `workbench-sync` command use the same importer. They need Linux 5.6 or newer and curl at `/usr/bin/curl`. For import alone, use a dedicated account with read access to the projects you need. Enable REST API access on the server.
 
-1. Open **Redmine** from the sample or observer window. Enter the server’s HTTPS base URL, including any installation subpath. Choose the existing Obsidian vault folder.
-2. Expand **Save a new API key** and enter the key locally. **Save key** writes a plaintext file with mode `0600` in the Workbench configuration folder. You can instead choose an existing file owned by your account with mode `0600` or `0400`. Keep credentials outside the vault and your Git checkout. Workbench rejects symlinks in these paths.
-3. Click **Fetch projects** and select the projects you want. **Preview** fetches open and closed issues for exactly those IDs, without subprojects. It reports proposed changes without writing vault files.
-4. Choose **Apply and save** to publish that preview and remember your selection. Open `Generated/Redmine/Index.md` in Obsidian, or click **Issues** in the live observer to search offline by issue number, subject, project or status.
+Open **Redmine** from the sample or observer window. In the observer, release terminal control and press **Ctrl+,** to open setup from the keyboard.
+
+1. **Connection** — Enter the HTTPS base URL, including any installation subpath, and choose your existing Obsidian vault. Paste a key into the masked field and click **Connect and save key**, or select **Use an existing key file** and click **Connect**. Workbench checks the signed-in [Redmine account](https://www.redmine.org/projects/redmine/wiki/Rest_Users) and loads accessible projects before storing a new key.
+2. **Projects** — Check the account name, search by project name or exact ID such as `#42`, and select up to 500 projects. Selections survive filtering. **Preview import** fetches open and closed issues for those project IDs, excluding unselected subprojects.
+3. **Review** — Check the server, vault, selected projects and generated file list. **Back** or **Esc** returns to the selection. **Apply and save** publishes the preview and remembers your settings. If the key changed during setup, reconnect and preview again.
+4. **Background** — Choose **Finish** to leave the current schedule unchanged. With the [user units installed](#optional-background-imports), choose **Enable sync…**, review the target, then **Enable now** to opt in. The timer can run immediately. An existing active timer will use the saved selection on its next run.
+
+| Connection | Review |
+| --- | --- |
+| ![The Redmine connection form with an empty API key field and a fictional vault](docs/images/setup-connection.png) | ![Reviewing an example project, issue summary and index before import](docs/images/setup-review.png) |
+
+**Key storage** — A new key is stored in a plaintext file with mode `0600` in the Workbench configuration folder. A verified key remains there even if you cancel the import. Workbench never replaces a different credential. To switch accounts on the same server, select another private key file owned by your user with mode `0600` or `0400`. Keep credentials outside your vault and Git checkout. Workbench rejects symlinks in these paths.
+
+Open `Generated/Redmine/Index.md` in Obsidian, or click **Issues** in the observer to search the saved import.
 
 | Vault path | Ownership |
 | --- | --- |
@@ -228,7 +238,9 @@ Use **Redmine** in the main window for the first import or to change projects. T
 
 ### Optional background imports
 
-Complete the desktop setup first. Build and install the command and user units from the checkout, then review the saved selection.
+After the first import, open **Redmine → Background sync** or press **Ctrl+B** from the Connection step. This reads the local timer state without contacting Redmine. Choose **Enable sync…** or **Disable sync…**, then confirm. Workbench checks the user timer again after the change. Disabling stops future imports. An import already in progress can finish.
+
+If the command and units are missing, build and install them once from your checkout. The desktop can still import on demand without them.
 
 ```sh
 cargo build --locked --release --manifest-path native/Cargo.toml --bin workbench-sync
@@ -240,7 +252,7 @@ systemctl --user daemon-reload
 ~/.local/bin/workbench-sync status
 ```
 
-Run `~/.local/bin/workbench-sync apply` to sync once. To opt into automatic imports, use `systemctl --user enable --now workbench-sync.timer`. The timer runs in your user session while both desktop apps are closed, about five minutes after each completed run. Stop it with `systemctl --user disable --now workbench-sync.timer`.
+Run `~/.local/bin/workbench-sync apply` to sync once. The [systemctl](https://man7.org/linux/man-pages/man1/systemctl.1.html) equivalent of **Enable now** is `systemctl --user enable --now workbench-sync.timer`. The timer runs in your user session while both desktop apps are closed, about five minutes after each completed run. Stop it with `systemctl --user disable --now workbench-sync.timer`.
 
 ## Check a change
 
@@ -299,12 +311,13 @@ native/tests/shell-lab.sh native/target/debug/workbench-preview
 WB_TEST_SCALE=2 native/tests/shell-lab.sh native/target/debug/workbench-preview
 ```
 
-Check imports and all four manual actions with a fictional server and private vault. The tests replace curl only inside a network-isolated Bubblewrap namespace. The GUI tests use Python 3, Xvfb, xauth and xdotool. They cover review, cancellation, stale data, a timeout after sending and local refresh conflicts. The refresh fixture also replaces systemctl inside the namespace.
+Check imports and all four manual actions with a fictional server and private vault. The tests replace curl only inside a network-isolated Bubblewrap namespace. The GUI tests use Python 3, Xvfb, xauth and xdotool. They cover review, cancellation, stale data, a timeout after sending and local refresh conflicts. The refresh and first-run fixtures also replace systemctl inside the namespace. The setup test checks failed sign-in, project filtering, credential changes, preview cancellation and timer opt-in and opt-out.
 
 ```sh
 native/tests/redmine-sync.sh native/target/debug/workbench-sync
 native/tests/redmine-actions.sh native/target/debug/workbench-preview
 native/tests/saved-refresh.sh native/target/debug/workbench-preview native/target/debug/workbench-sync
+native/tests/setup.sh native/target/debug/workbench-preview
 ```
 
 The browser tests check keyboard control, the ring and tree, filtering, export, layout, reduced motion and unexpected HTTP requests. Keep test fixtures fictional. Please exclude API keys, terminal logs, machine identifiers and real notes from examples, screenshots and bug reports.

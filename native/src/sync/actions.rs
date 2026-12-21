@@ -57,6 +57,10 @@ fn display((id, name): &Named) -> String {
     format!("{name}  ·  #{id}")
 }
 
+pub(super) fn account_label(response: &Value) -> Result<String> {
+    Ok(display(&named(&response["user"], "login")?))
+}
+
 impl Live {
     fn parse(id: u64, project: u64, account: &Value, issue: &Value) -> Result<Self> {
         if id == 0 || issue["id"] != id || issue["project"]["id"] != project {

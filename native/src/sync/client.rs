@@ -40,6 +40,13 @@ pub fn endpoint(raw: &str) -> Result<String, &'static str> {
     Ok(base.to_owned())
 }
 
+pub(super) fn validate_key(key: &str) -> Result<(), &'static str> {
+    if key.is_empty() || key.len() > 512 || !key.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("Use a single API key without spaces or line breaks.");
+    }
+    Ok(())
+}
+
 fn key_file(path: &Path) -> Result<String, &'static str> {
     if !path.is_absolute() {
         return Err(BAD_KEY);
@@ -81,9 +88,7 @@ fn key_file(path: &Path) -> Result<String, &'static str> {
             key.pop();
         }
     }
-    if key.is_empty() || key.len() > 512 || !key.bytes().all(|b| b.is_ascii_graphic()) {
-        return Err("Invalid API key file contents");
-    }
+    validate_key(&key).map_err(|_| "Invalid API key file contents")?;
     Ok(key)
 }
 
@@ -231,7 +236,35 @@ pub struct Client {
     key: String,
 }
 
+/// Ephemeral setup proof. Never log, serialize or include it in the snapshot.
+#[derive(Clone)]
+pub struct VerifiedKey(String);
+
+impl VerifiedKey {
+    pub(super) fn check(&self, client: &Client) -> Result<(), &'static str> {
+        if self.0 != client.identity().0 {
+            return Err("The server or API key changed. Connect again before importing.");
+        }
+        Ok(())
+    }
+}
+
 impl Client {
+    pub(super) fn identity(&self) -> VerifiedKey {
+        // Neither the canonical endpoint nor a validated key can contain NUL.
+        let pair = format!("{}\0{}", self.base, self.key);
+        VerifiedKey(super::vault::digest(pair.as_bytes()))
+    }
+
+    /// Test a proposed credential through the same private pipe as a saved one.
+    pub(super) fn candidate(base: &str, key: &str) -> Result<Self, &'static str> {
+        validate_key(key)?;
+        Ok(Self {
+            base: endpoint(base)?,
+            key: key.to_owned(),
+        })
+    }
+
     pub fn new(base: &str, key_path: &Path) -> Result<Self, &'static str> {
         Ok(Self {
             base: endpoint(base)?,

@@ -11,8 +11,8 @@ use std::{
 const TIMEOUT: Duration = Duration::from_secs(2);
 const CHANGE_TIMEOUT: Duration = Duration::from_secs(10);
 const UNAVAILABLE: &str = "Timer unavailable";
-const RUNNING: &str = "Timer running, not enabled";
-const STOPPED: &str = "Timer enabled, not running";
+const RUNNING: &str = "Timer running · Autostart off";
+const STOPPED: &str = "Timer stopped · Autostart on";
 const REFUSED: &str = "The timer cannot be changed from its current state.";
 const UNCONFIRMED: &str = "The timer did not change as asked. Check its state again.";
 const SYSTEMCTL: &str = "/usr/bin/systemctl";
