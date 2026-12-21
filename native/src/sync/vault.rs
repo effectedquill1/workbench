@@ -165,11 +165,28 @@ impl Drop for Staged<'_> {
     }
 }
 
+struct VaultLock(File);
+
+impl VaultLock {
+    fn acquire(vault: &Path) -> Result<Self> {
+        directories(vault, false)?;
+        let file = File::open(vault).map_err(|_| IO)?;
+        file.try_lock()
+            .map_err(|_| "This vault is busy. Retry later.")?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for VaultLock {
+    fn drop(&mut self) {
+        // A child between fork and exec can still hold a duplicate of this
+        // descriptor. Closing our copy alone would leave the vault locked.
+        let _ = self.0.unlock();
+    }
+}
+
 pub fn publish(vault: &Path, changes: &[Change]) -> Result<()> {
-    directories(vault, false)?;
-    let lock = File::open(vault).map_err(|_| IO)?;
-    lock.try_lock()
-        .map_err(|_| "This vault is busy. Retry later.")?;
+    let _lock = VaultLock::acquire(vault)?;
     for change in changes {
         change.check()?;
     }
@@ -192,4 +209,29 @@ pub fn publish(vault: &Path, changes: &[Change]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn releasing_the_vault_lock_does_not_wait_for_duplicate_descriptors() {
+        let dir = std::env::temp_dir().join(format!("wb-vault-lock-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let guard = VaultLock::acquire(&dir).unwrap();
+        let duplicate = guard.0.try_clone().unwrap();
+        assert_eq!(publish(&dir, &[]), Err("This vault is busy. Retry later."));
+        drop(guard);
+
+        let stale = Change {
+            path: dir.join("missing.md"),
+            before: Some(digest(b"original")),
+            bytes: b"new".to_vec(),
+        };
+        let result = publish(&dir, &[stale]);
+        drop(duplicate);
+        fs::remove_dir(&dir).unwrap();
+        assert_eq!(result, Err(CONFLICT));
+    }
 }
